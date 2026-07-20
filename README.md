@@ -1,0 +1,36 @@
+# <img src="logo.png" width="48" height="48" valign="middle"/> LogPaper
+
+LogPaper is a highly customisable Android Live Wallpaper that transforms your device's home screen into a futuristic "hacker's terminal". It streams real-time Android system logs (or fast simulated system logs if permissions are restricted) with a continuous Matrix digital rain effect overlay.
+
+## Features
+
+- 📟 **Hacker Terminal Style:** Displays system and simulated Android logs scrolling dynamically.
+- ⚙️ **Smooth Pacing Physics:** Automatically throttles visual scroll speeds (up to 15 lines/sec) during log bursts to keep text readable.
+- 💚 **Continuous Matrix Overlay:** The iconic Matrix digital rain animates on top of a deep dark background, remaining active even during battery saver mode.
+- 🛠️ **Configurable settings:**
+  - Adjust log scroll speeds.
+  - Toggle Matrix rain background.
+  - Filter logs by log levels (`Verbose`, `Debug`, `Info`, `Warning`, `Error`, `Fatal`).
+  - Modify font sizes for readability.
+- 🔑 **Signed Builds:** Out-of-the-box configuration to build and sign debug/release APKs.
+
+## Installation & Setup
+
+1. **Download the APK:** Head over to the [Releases](https://github.com/urunkarpm/logpaper/releases) page and download `app-release.apk`.
+2. **Install via ADB:**
+   ```bash
+   adb install -r app-release.apk
+   ```
+3. **Apply the Wallpaper:**
+   - Open the **LogPaper** app on your device.
+   - Tap **Set Live Wallpaper** to configure and apply the Live Wallpaper.
+
+## Development
+
+To build the signed APK locally:
+1. Ensure `gradlew` has executable permissions.
+2. Run the build command:
+   ```bash
+   ./gradlew assembleRelease
+   ```
+3. The signed production APK will be generated at `app/build/outputs/apk/release/app-release.apk`.
