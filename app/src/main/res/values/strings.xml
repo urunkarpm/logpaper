@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">LogPaper</string>
+    <string name="wallpaper_name">Log Scrolling Wallpaper</string>
+    <string name="wallpaper_description">A futuristic live wallpaper that scrolls system logs in real-time. Supports Matrix green and colorful log level themes.</string>
+</resources>
