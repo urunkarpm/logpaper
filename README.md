@@ -21,7 +21,12 @@ LogPaper is a highly customisable Android Live Wallpaper that transforms your de
    ```bash
    adb install -r app-release.apk
    ```
-3. **Apply the Wallpaper:**
+3. **Grant Logcat Permissions (Optional):**
+   To stream actual real-time system logs instead of simulated ones, grant the `READ_LOGS` permission using the following command (note it is `permission`, not `permissions`):
+   ```bash
+   adb shell pm grant com.example.logpaper android.permission.READ_LOGS
+   ```
+4. **Apply the Wallpaper:**
    - Open the **LogPaper** app on your device.
    - Tap **Set Live Wallpaper** to configure and apply the Live Wallpaper.
 
