@@ -2,7 +2,7 @@
 
 LogPaper is a highly customisable Android Live Wallpaper that transforms your device's home screen into a futuristic "hacker's terminal". It streams real-time Android system logs (or fast simulated system logs if permissions are restricted) with a continuous Matrix digital rain effect overlay.
 
-<img width="320" height="540" alt="lopgpapergif" src="https://github.com/user-attachments/assets/928af709-f23c-46a1-841a-348343f5c8db" />
+<img width="320" height="700" alt="lopgpapergif" src="https://github.com/user-attachments/assets/928af709-f23c-46a1-841a-348343f5c8db" />
 
 ## Features
 
