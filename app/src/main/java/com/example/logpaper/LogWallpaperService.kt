@@ -41,12 +41,10 @@ class LogWallpaperService : WallpaperService() {
         private var isVisible = false
         private var lastTime = SystemClock.uptimeMillis()
 
-        // Shared preferences for customization
         private lateinit var prefs: SharedPreferences
 
-        // Rendering configuration (loaded from prefs)
-        private var theme = "matrix" // "matrix" or "colorful"
-        private var matrixColor = "green" // "green", "red", "amber", "blue"
+        private var theme = "matrix"
+        private var matrixColor = "green"
         private var highlightKeyword = ""
         private var isBatterySaverEnabled = true
         private var textSizeSp = 12f
@@ -54,17 +52,14 @@ class LogWallpaperService : WallpaperService() {
         private var isMatrixRainEnabled = true
         private var showTimestamp = true
 
-        // Battery / Power saving states
         private var isBatteryLow = false
         private var isBatterySaverMode = false
         private var isBatteryLowOrSaving = false
 
-        // Theme colors for Matrix mode
-        private var colorPrimary = Color.rgb(0, 235, 0)       // Main text color
-        private var colorTrail = Color.rgb(0, 180, 0)        // Digital rain trail
-        private var colorHighlight = Color.rgb(210, 255, 210)  // Highlight / Head color
+        private var colorPrimary = Color.rgb(0, 235, 0)
+        private var colorTrail = Color.rgb(0, 180, 0)
+        private var colorHighlight = Color.rgb(210, 255, 210)
 
-        // Graphical paints
         private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
         }
@@ -75,30 +70,24 @@ class LogWallpaperService : WallpaperService() {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
         }
 
-        // Screen dimensions & calculations
         private var screenWidth = 0
         private var screenHeight = 0
         private var maxCharsPerLine = 40
         private var lineHeight = 0f
         private var charWidth = 0f
 
-        // Log buffers
         private val logsHistory = ArrayList<LogLine>()
         private val displayLines = ArrayList<DisplayLine>()
         private val maxDisplayLines = 1000
 
-        // Smooth scrolling state
         private var currentScrollY = 0f
         private var targetScrollY = 0f
 
-        // Matrix digital rain state
         private var numRainColumns = 0
         private lateinit var rainY: FloatArray
         private lateinit var rainSpeeds: FloatArray
         private lateinit var rainChars: Array<CharArray>
         private val random = Random(System.currentTimeMillis())
-
-        // BroadcastReceiver to monitor battery and power saver modes
         private val powerReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 when (intent.action) {
@@ -137,19 +126,16 @@ class LogWallpaperService : WallpaperService() {
         override fun onCreate(surfaceHolder: SurfaceHolder) {
             super.onCreate(surfaceHolder)
             
-            // Set up preferences
             prefs = this@LogWallpaperService.getSharedPreferences("${this@LogWallpaperService.packageName}_preferences", Context.MODE_PRIVATE)
             prefs.registerOnSharedPreferenceChangeListener(this)
             loadPreferences()
 
-            // Setup callback for new logs
             logStreamer.onLogAdded = { logLine ->
                 handler.post {
                     appendLogToDisplay(logLine)
                 }
             }
 
-            // Register battery and power saver receiver
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_BATTERY_CHANGED)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -172,7 +158,6 @@ class LogWallpaperService : WallpaperService() {
             try {
                 this@LogWallpaperService.unregisterReceiver(powerReceiver)
             } catch (e: Exception) {
-                // ignore
             }
             isAnimating = false
             Choreographer.getInstance().removeFrameCallback(frameCallback)
@@ -206,7 +191,6 @@ class LogWallpaperService : WallpaperService() {
             recalculateLayout()
             initializeMatrixRain()
 
-            // Ensure animation is running after surface is ready
             if (isVisible) {
                 startAnimationIfNeeded()
             }
@@ -239,7 +223,6 @@ class LogWallpaperService : WallpaperService() {
                 try {
                     surfaceHolder.surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
                 } catch (e: Exception) {
-                    // ignore
                 }
             }
         }
@@ -254,7 +237,6 @@ class LogWallpaperService : WallpaperService() {
             isMatrixRainEnabled = prefs.getBoolean("key_matrix_rain", true)
             showTimestamp = prefs.getBoolean("key_show_timestamp", true)
 
-            // Convert textSize (sp) to pixels
             val scale = resources.displayMetrics.scaledDensity
             val textSizePx = textSizeSp * scale
             
@@ -324,14 +306,12 @@ class LogWallpaperService : WallpaperService() {
         }
 
         private fun passesFilter(log: LogLine): Boolean {
-            // 1. Level filter
             val filterLvlStr = prefs.getString("key_filter_level", "V") ?: "V"
             val filterLvlChar = if (filterLvlStr.isNotEmpty()) filterLvlStr[0] else 'V'
             if (getSeverityIndex(log.level) < getSeverityIndex(filterLvlChar)) {
                 return false
             }
 
-            // 2. Tag filter
             val tagsStr = prefs.getString("key_filter_tags", "") ?: ""
             if (tagsStr.isNotEmpty()) {
                 val tagList = tagsStr.split(",").map { it.trim() }.filter { it.isNotEmpty() }
@@ -339,12 +319,10 @@ class LogWallpaperService : WallpaperService() {
                     val exclusionList = tagList.filter { it.startsWith("-") }.map { it.substring(1) }
                     val inclusionList = tagList.filter { !it.startsWith("-") }
 
-                    // Discard if tag matches exclusions
                     if (exclusionList.any { it.equals(log.tag, ignoreCase = true) }) {
                         return false
                     }
 
-                    // Discard if there are inclusions and tag doesn't match any inclusion
                     if (inclusionList.isNotEmpty()) {
                         if (!inclusionList.any { it.equals(log.tag, ignoreCase = true) }) {
                             return false
@@ -483,15 +461,11 @@ class LogWallpaperService : WallpaperService() {
             val dt = ((now - lastTime).coerceAtMost(50) / 1000f)
             lastTime = now
 
-            // Continuous scroll catch-up physics
             val lag = targetScrollY - currentScrollY
             if (lag > 0.1f) {
-                // Keep a steady visual pace even if a massive burst of logs arrives.
-                // Cap at 15 lines per second (scaled by user preference).
                 val maxSpeed = 15f * lineHeight * scrollSpeedMultiplier
                 val minSpeed = 5f * lineHeight * scrollSpeedMultiplier
                 
-                // Speed up slightly if falling behind, but NEVER exceed maxSpeed
                 val desiredSpeed = maxOf(minSpeed, lag * 2.5f * scrollSpeedMultiplier)
                 val speed = minOf(desiredSpeed, maxSpeed)
                 
@@ -503,7 +477,6 @@ class LogWallpaperService : WallpaperService() {
                 currentScrollY = targetScrollY
             }
 
-            // Update matrix rain columns
             if (theme == "matrix" && isMatrixRainEnabled) {
                 if (numRainColumns > 0 && ::rainChars.isInitialized) {
                     for (i in 0 until numRainColumns) {
@@ -520,7 +493,6 @@ class LogWallpaperService : WallpaperService() {
         }
 
         private fun drawFrame() {
-            // Don't draw if surface isn't ready
             if (screenWidth <= 0 || screenHeight <= 0) return
 
             val holder = surfaceHolder
@@ -528,17 +500,14 @@ class LogWallpaperService : WallpaperService() {
             try {
                 canvas = holder.lockCanvas()
                 if (canvas != null) {
-                    // 1. Draw background
                     canvas.drawRect(0f, 0f, screenWidth.toFloat(), screenHeight.toFloat(), bgPaint)
 
-                    // 2. Draw matrix background rain
                     if (theme == "matrix" && isMatrixRainEnabled) {
                         if (numRainColumns > 0 && ::rainChars.isInitialized) {
                             drawMatrixRain(canvas)
                         }
                     }
 
-                    // 3. Draw logs
                     if (lineHeight > 0f) {
                         drawLogs(canvas)
                     }
@@ -550,7 +519,6 @@ class LogWallpaperService : WallpaperService() {
                     try {
                         holder.unlockCanvasAndPost(canvas)
                     } catch (e: Exception) {
-                        // ignore
                     }
                 }
             }
