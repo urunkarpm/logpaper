@@ -60,14 +60,17 @@ class LogWallpaperService : WallpaperService() {
         private var colorTrail = Color.rgb(0, 180, 0)
         private var colorHighlight = Color.rgb(210, 255, 210)
 
-        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
         }
         private val bgPaint = Paint().apply {
             color = Color.BLACK
         }
-        private val rainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val rainPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+        }
+        private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         }
 
         private var screenWidth = 0
@@ -79,6 +82,7 @@ class LogWallpaperService : WallpaperService() {
         private val logsHistory = ArrayList<LogLine>()
         private val displayLines = ArrayList<DisplayLine>()
         private val maxDisplayLines = 1000
+        private val wrappedBuffer = ArrayList<DisplayLine>(maxCharsPerLine)
 
         private var currentScrollY = 0f
         private var targetScrollY = 0f
@@ -377,6 +381,7 @@ class LogWallpaperService : WallpaperService() {
         }
 
         private fun wrapLog(log: LogLine): List<DisplayLine> {
+            wrappedBuffer.clear()
             val text = if (showTimestamp) {
                 val time = if (log.timestamp.isNotEmpty()) log.timestamp else getCurrentTimeStr()
                 "[$time] ${log.level}/${log.tag}: ${log.message}"
@@ -384,7 +389,31 @@ class LogWallpaperService : WallpaperService() {
                 "${log.level}/${log.tag}: ${log.message}"
             }
             
-            return wrapText(text, maxCharsPerLine).map { DisplayLine(log.level, it) }
+            var idx = 0
+            while (idx < text.length) {
+                var end = idx + maxCharsPerLine
+                if (end >= text.length) {
+                    wrappedBuffer.add(DisplayLine(log.level, text.substring(idx)))
+                    break
+                }
+                
+                var spaceIdx = -1
+                for (j in (end - 1) downTo (end - 8).coerceAtLeast(idx + 4)) {
+                    if (text[j] == ' ') {
+                        spaceIdx = j
+                        break
+                    }
+                }
+                
+                if (spaceIdx != -1) {
+                    wrappedBuffer.add(DisplayLine(log.level, text.substring(idx, spaceIdx)))
+                    idx = spaceIdx + 1
+                } else {
+                    wrappedBuffer.add(DisplayLine(log.level, text.substring(idx, end)))
+                    idx = end
+                }
+            }
+            return wrappedBuffer.toList()
         }
 
         private fun getCurrentTimeStr(): String {
