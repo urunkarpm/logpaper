@@ -31,7 +31,12 @@ class LogWallpaperService : WallpaperService() {
 
     data class DisplayLine(
         val level: Char,
-        val text: String
+        val text: String,
+        val isHighlighted: Boolean = false,
+        val tagColor: Int = Color.WHITE,
+        val colonIndex: Int = -1,
+        val prefix: String? = null,
+        val message: String? = null
     )
 
     inner class LogEngine : Engine(), SharedPreferences.OnSharedPreferenceChangeListener {
@@ -53,6 +58,14 @@ class LogWallpaperService : WallpaperService() {
         private var scrollSpeedMultiplier = 1.0f
         private var isMatrixRainEnabled = true
         private var showTimestamp = true
+
+        // Cached preference filters
+        private var filterLvlChar = 'V'
+        private var exclusionTags = emptyList<String>()
+        private var inclusionTags = emptyList<String>()
+
+        // Cache for Matrix Rain trail colors
+        private lateinit var trailColors: IntArray
 
         // Battery / Power saving states
         private var isBatteryLow = false
@@ -102,32 +115,43 @@ class LogWallpaperService : WallpaperService() {
         private val powerReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 when (intent.action) {
-                    Intent.ACTION_BATTERY_CHANGED -> {
-                        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-                        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-                        val pct = if (scale > 0) (level * 100f / scale) else 100f
-                        isBatteryLow = pct <= 20f
-                        checkBatterySaverState()
-                    }
-                    PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> {
-                        checkBatterySaverState()
-                    }
+                    Intent.ACTION_BATTERY_CHANGED -> updateBatteryStatus(intent)
+                    PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> checkBatterySaverState()
                 }
             }
         }
 
+        private fun updateBatteryStatus(intent: Intent?) {
+            if (intent == null) return
+            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+            val pct = if (scale > 0) (level * 100f / scale) else 100f
+            isBatteryLow = pct <= 20f
+            checkBatterySaverState()
+        }
+
         private var isAnimating = false
+
+        private var lastDrawTime = 0L
 
         private val frameCallback = object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
                 if (isVisible && isAnimating) {
-                    try {
-                        updatePhysics()
-                        drawFrame()
-                    } catch (e: Exception) {
-                        Log.e("LogWallpaper", "Error in frame loop", e)
+                    val now = SystemClock.uptimeMillis()
+                    val targetDelay = if (isBatteryLowOrSaving) 40L else 20L
+                    
+                    if (now - lastDrawTime >= targetDelay) {
+                        try {
+                            updatePhysics()
+                            drawFrame()
+                            lastDrawTime = now
+                        } catch (e: Exception) {
+                            Log.e("LogWallpaper", "Error in frame loop", e)
+                        }
                     }
-                    Choreographer.getInstance().postFrameCallback(this)
+                    if (isVisible && isAnimating) {
+                        Choreographer.getInstance().postFrameCallback(this)
+                    }
                 } else {
                     isAnimating = false
                 }
@@ -157,13 +181,7 @@ class LogWallpaperService : WallpaperService() {
                 }
             }
             val stickyBattery = this@LogWallpaperService.registerReceiver(powerReceiver, filter)
-            if (stickyBattery != null) {
-                val level = stickyBattery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-                val scale = stickyBattery.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-                val pct = if (scale > 0) (level * 100f / scale) else 100f
-                isBatteryLow = pct <= 20f
-            }
-            checkBatterySaverState()
+            updateBatteryStatus(stickyBattery)
         }
 
         override fun onDestroy() {
@@ -254,6 +272,20 @@ class LogWallpaperService : WallpaperService() {
             isMatrixRainEnabled = prefs.getBoolean("key_matrix_rain", true)
             showTimestamp = prefs.getBoolean("key_show_timestamp", true)
 
+            // Cache filters to avoid prefs lookup on each log entry
+            val filterLvlStr = prefs.getString("key_filter_level", "V") ?: "V"
+            filterLvlChar = if (filterLvlStr.isNotEmpty()) filterLvlStr[0] else 'V'
+
+            val tagsStr = prefs.getString("key_filter_tags", "") ?: ""
+            if (tagsStr.isNotEmpty()) {
+                val tagList = tagsStr.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                exclusionTags = tagList.filter { it.startsWith("-") }.map { it.substring(1) }
+                inclusionTags = tagList.filter { !it.startsWith("-") }
+            } else {
+                exclusionTags = emptyList()
+                inclusionTags = emptyList()
+            }
+
             // Convert textSize (sp) to pixels
             val scale = resources.displayMetrics.scaledDensity
             val textSizePx = textSizeSp * scale
@@ -262,6 +294,21 @@ class LogWallpaperService : WallpaperService() {
             rainPaint.textSize = textSizePx
             
             updateMatrixColors()
+
+            // Precompute Matrix Rain trail colors and alphas
+            val trailLength = 20
+            trailColors = IntArray(trailLength) { idx ->
+                val progress = idx.toFloat() / trailLength.toFloat()
+                val opacity = (1.0f - progress) * 0.18f
+                if (idx == 0) {
+                    val alpha = (opacity * 255 * 3).toInt().coerceIn(0, 255)
+                    Color.argb(alpha, Color.red(colorHighlight), Color.green(colorHighlight), Color.blue(colorHighlight))
+                } else {
+                    val alpha = (opacity * 255).toInt().coerceIn(0, 255)
+                    Color.argb(alpha, Color.red(colorTrail), Color.green(colorTrail), Color.blue(colorTrail))
+                }
+            }
+
             checkBatterySaverState()
             recalculateLayout()
         }
@@ -325,32 +372,16 @@ class LogWallpaperService : WallpaperService() {
 
         private fun passesFilter(log: LogLine): Boolean {
             // 1. Level filter
-            val filterLvlStr = prefs.getString("key_filter_level", "V") ?: "V"
-            val filterLvlChar = if (filterLvlStr.isNotEmpty()) filterLvlStr[0] else 'V'
             if (getSeverityIndex(log.level) < getSeverityIndex(filterLvlChar)) {
                 return false
             }
 
             // 2. Tag filter
-            val tagsStr = prefs.getString("key_filter_tags", "") ?: ""
-            if (tagsStr.isNotEmpty()) {
-                val tagList = tagsStr.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                if (tagList.isNotEmpty()) {
-                    val exclusionList = tagList.filter { it.startsWith("-") }.map { it.substring(1) }
-                    val inclusionList = tagList.filter { !it.startsWith("-") }
-
-                    // Discard if tag matches exclusions
-                    if (exclusionList.any { it.equals(log.tag, ignoreCase = true) }) {
-                        return false
-                    }
-
-                    // Discard if there are inclusions and tag doesn't match any inclusion
-                    if (inclusionList.isNotEmpty()) {
-                        if (!inclusionList.any { it.equals(log.tag, ignoreCase = true) }) {
-                            return false
-                        }
-                    }
-                }
+            if (exclusionTags.isNotEmpty() && exclusionTags.any { it.equals(log.tag, ignoreCase = true) }) {
+                return false
+            }
+            if (inclusionTags.isNotEmpty() && !inclusionTags.any { it.equals(log.tag, ignoreCase = true) }) {
+                return false
             }
             return true
         }
@@ -395,6 +426,12 @@ class LogWallpaperService : WallpaperService() {
                 val bottomMargin = lineHeight * 2
                 val totalHeight = displayLines.size * lineHeight
                 targetScrollY = maxOf(0f, totalHeight - screenHeight + bottomMargin)
+
+                if (isVisible) {
+                    startAnimationIfNeeded()
+                } else {
+                    currentScrollY = targetScrollY
+                }
             }
         }
 
@@ -406,7 +443,24 @@ class LogWallpaperService : WallpaperService() {
                 "${log.level}/${log.tag}: ${log.message}"
             }
             
-            return wrapText(text, maxCharsPerLine).map { DisplayLine(log.level, it) }
+            val isHighlighted = highlightKeyword.isNotEmpty() && text.contains(highlightKeyword, ignoreCase = true)
+            val tagColor = getLogLevelColor(log.level)
+            
+            return wrapText(text, maxCharsPerLine).map { wrappedText ->
+                val colonIndex = wrappedText.indexOf(": ")
+                val prefix = if (colonIndex != -1) wrappedText.substring(0, colonIndex + 2) else null
+                val message = if (colonIndex != -1) wrappedText.substring(colonIndex + 2) else null
+                
+                DisplayLine(
+                    level = log.level,
+                    text = wrappedText,
+                    isHighlighted = isHighlighted,
+                    tagColor = tagColor,
+                    colonIndex = colonIndex,
+                    prefix = prefix,
+                    message = message
+                )
+            }
         }
 
         private fun getCurrentTimeStr(): String {
@@ -450,12 +504,12 @@ class LogWallpaperService : WallpaperService() {
         private fun initializeMatrixRain() {
             if (screenWidth <= 0) return
             
-            val colWidth = charWidth * 1.5f
+            val colWidth = charWidth * 2.5f
             numRainColumns = (screenWidth / colWidth).toInt().coerceAtLeast(1)
             
             rainY = FloatArray(numRainColumns)
             rainSpeeds = FloatArray(numRainColumns)
-            rainChars = Array(numRainColumns) { CharArray(30) }
+            rainChars = Array(numRainColumns) { CharArray(20) }
 
             for (i in 0 until numRainColumns) {
                 rainY[i] = random.nextFloat() * screenHeight * -1f
@@ -485,7 +539,8 @@ class LogWallpaperService : WallpaperService() {
 
             // Continuous scroll catch-up physics
             val lag = targetScrollY - currentScrollY
-            if (lag > 0.1f) {
+            val isScrolling = lag > 0.1f
+            if (isScrolling) {
                 // Keep a steady visual pace even if a massive burst of logs arrives.
                 // Cap at 15 lines per second (scaled by user preference).
                 val maxSpeed = 15f * lineHeight * scrollSpeedMultiplier
@@ -503,8 +558,9 @@ class LogWallpaperService : WallpaperService() {
                 currentScrollY = targetScrollY
             }
 
-            // Update matrix rain columns
-            if (theme == "matrix" && isMatrixRainEnabled) {
+            // Update matrix rain columns and flicker characters in active columns
+            val isMatrixRainAnimating = theme == "matrix" && isMatrixRainEnabled
+            if (isMatrixRainAnimating) {
                 if (numRainColumns > 0 && ::rainChars.isInitialized) {
                     for (i in 0 until numRainColumns) {
                         rainY[i] += rainSpeeds[i] * dt
@@ -513,9 +569,21 @@ class LogWallpaperService : WallpaperService() {
                             rainY[i] = -random.nextFloat() * 300f - 50f
                             rainSpeeds[i] = random.nextFloat() * 200f + 80f
                             fillRainChars(i)
+                        } else {
+                            val chars = rainChars[i]
+                            for (idx in chars.indices) {
+                                if (random.nextFloat() < 0.03f) {
+                                    chars[idx] = getSpecialMatrixChar()
+                                }
+                            }
                         }
                     }
                 }
+            }
+
+            // If not scrolling and matrix rain is disabled, stop the animation loop to save power!
+            if (!isScrolling && !isMatrixRainAnimating) {
+                isAnimating = false
             }
         }
 
@@ -557,7 +625,7 @@ class LogWallpaperService : WallpaperService() {
         }
 
         private fun drawMatrixRain(canvas: Canvas) {
-            val colWidth = charWidth * 1.5f
+            val colWidth = charWidth * 2.5f
             for (col in 0 until numRainColumns) {
                 val x = col * colWidth + charWidth * 0.5f
                 val yStart = rainY[col]
@@ -570,21 +638,10 @@ class LogWallpaperService : WallpaperService() {
                     
                     if (charY < -lineHeight || charY > screenHeight + lineHeight) continue
 
-                    val progress = idx.toFloat() / length.toFloat()
-                    val opacity = (1.0f - progress) * 0.18f
-                    
-                    if (idx == 0) {
-                        rainPaint.color = colorHighlight
-                        rainPaint.alpha = (opacity * 255 * 3).toInt().coerceIn(0, 255)
-                    } else {
-                        rainPaint.color = colorTrail
-                        rainPaint.alpha = (opacity * 255).toInt().coerceIn(0, 255)
+                    // Apply precomputed color with opacity
+                    if (idx < trailColors.size) {
+                        rainPaint.color = trailColors[idx]
                     }
-
-                    if (random.nextFloat() < 0.03f) {
-                        chars[idx] = getSpecialMatrixChar()
-                    }
-
                     canvas.drawText(chars, idx, 1, x, charY, rainPaint)
                 }
             }
@@ -604,13 +661,11 @@ class LogWallpaperService : WallpaperService() {
 
                 if (y < -lineHeight || y > screenHeight + lineHeight) continue
 
-                val isHighlighted = highlightKeyword.isNotEmpty() && line.text.contains(highlightKeyword, ignoreCase = true)
-
                 if (theme == "matrix") {
                     val fadeFactor = (y / (screenHeight * 0.35f)).coerceIn(0.15f, 1.0f)
                     val isRecentLine = i >= displayLines.size - 2
                     
-                    if (isHighlighted) {
+                    if (line.isHighlighted) {
                         textPaint.color = Color.rgb(255, 215, 0) // Gold keyword highlight
                         textPaint.alpha = 255
                     } else if (isRecentLine) {
@@ -623,31 +678,27 @@ class LogWallpaperService : WallpaperService() {
                     
                     canvas.drawText(line.text, startX, y, textPaint)
                 } else {
-                    val tagColor = getLogLevelColor(line.level)
-                    val textStr = line.text
-                    val colonIndex = textStr.indexOf(": ")
+                    val prefix = line.prefix
+                    val message = line.message
                     
-                    if (colonIndex != -1) {
-                        val prefix = textStr.substring(0, colonIndex + 2)
-                        val message = textStr.substring(colonIndex + 2)
-
-                        textPaint.color = tagColor
+                    if (prefix != null && message != null) {
+                        textPaint.color = line.tagColor
                         textPaint.alpha = 255
                         canvas.drawText(prefix, startX, y, textPaint)
 
-                        val prefixWidth = textPaint.measureText(prefix)
-                        textPaint.color = if (isHighlighted) {
+                        val prefixWidth = prefix.length * charWidth
+                        textPaint.color = if (line.isHighlighted) {
                             Color.rgb(255, 0, 128) // Hot Pink console highlight
                         } else if (line.level == 'E' || line.level == 'F' || line.level == 'W') {
-                            tagColor
+                            line.tagColor
                         } else {
                             Color.rgb(230, 230, 230)
                         }
                         canvas.drawText(message, startX + prefixWidth, y, textPaint)
                     } else {
-                        textPaint.color = if (isHighlighted) Color.rgb(255, 0, 128) else tagColor
+                        textPaint.color = if (line.isHighlighted) Color.rgb(255, 0, 128) else line.tagColor
                         textPaint.alpha = 255
-                        canvas.drawText(textStr, startX, y, textPaint)
+                        canvas.drawText(line.text, startX, y, textPaint)
                     }
                 }
             }

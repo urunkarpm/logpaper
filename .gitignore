@@ -17,3 +17,8 @@ local.properties
 # Keystore / Credentials
 *.jks
 logpaper.jks
+
+# Fonts
+*.ttf
+GoogleSans-Regular.ttf
+app/src/main/res/font/*.ttf

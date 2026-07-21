@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.widget.Toast
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,16 +28,34 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily as ComposeFontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.logpaper.R
 import com.example.logpaper.LogWallpaperService
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+val GoogleSans = ComposeFontFamily(
+    Font(R.font.googlesans_regular)
+)
+
+val ActualMonospace = ComposeFontFamily.Monospace
+
+object FontFamily {
+    val Monospace = GoogleSans
+    val SansSerif = ComposeFontFamily.SansSerif
+    val Default = ComposeFontFamily.Default
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +78,9 @@ fun MainScreen(modifier: Modifier = Modifier) {
     var scrollSpeed by remember { mutableStateOf(prefs.getFloat("key_scroll_speed", 1.0f)) }
     var isMatrixRainEnabled by remember { mutableStateOf(prefs.getBoolean("key_matrix_rain", true)) }
     var showTimestamp by remember { mutableStateOf(prefs.getBoolean("key_show_timestamp", true)) }
+
+    // Navigation Tab
+    var currentTab by remember { mutableStateOf("home") }
 
     // App/System States
     var isWallpaperActive by remember { mutableStateOf(false) }
@@ -100,7 +122,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
             else -> Color(0xFF39FF14)      // Classic Matrix Green
         }
     } else {
-        Color(0xFF00AAFF) // Cobalt Blue for colorful theme
+        Color.White // Clean Crisp White for console theme
     }
 
     val themeBg = if (isMatrix) Color(0xFF070B07) else Color(0xFF121214)
@@ -123,7 +145,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "LOGPAPER_v1.0",
+                            text = "LOGPAPER",
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
                             color = accentColor,
@@ -140,560 +162,656 @@ fun MainScreen(modifier: Modifier = Modifier) {
         },
         containerColor = themeBg
     ) { paddingValues ->
-        Column(
+        Box(
             modifier = modifier
                 .padding(paddingValues)
                 .fillMaxSize()
                 .background(themeBg)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Wallpaper Activation Status Card
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, accentColor.copy(alpha = 0.3f), RoundedCornerShape(12.dp)),
-                shape = RoundedCornerShape(12.dp)
-            ) {
+            Crossfade(
+                targetState = currentTab,
+                animationSpec = tween(300),
+                modifier = Modifier.fillMaxSize(),
+                label = "tab_fade"
+            ) { tab ->
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 16.dp,
+                            bottom = if (tab == "home") 16.dp else 96.dp
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        PulsingIndicator(isActive = isWallpaperActive, activeColor = accentColor)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (isWallpaperActive) "WALLPAPER STATUS: ACTIVE" else "WALLPAPER STATUS: INACTIVE",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isWallpaperActive) accentColor else Color.Gray,
-                            fontSize = 14.sp
-                        )
-                    }
-
-                    Button(
-                        onClick = {
-                            try {
-                                val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).apply {
-                                    putExtra(
-                                        WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
-                                        ComponentName(context, LogWallpaperService::class.java)
+                    if (tab == "home") {
+                        // 1. Wallpaper Activation Status Card
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = cardBg),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, accentColor.copy(alpha = 0.3f), RoundedCornerShape(12.dp)),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    PulsingIndicator(isActive = isWallpaperActive, activeColor = accentColor)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isWallpaperActive) "WALLPAPER STATUS: ACTIVE" else "WALLPAPER STATUS: INACTIVE",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isWallpaperActive) accentColor else Color.Gray,
+                                        fontSize = 14.sp
                                     )
                                 }
-                                context.startActivity(intent)
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "Could not open wallpaper picker", Toast.LENGTH_LONG).show()
+
+                                Button(
+                                    onClick = {
+                                        try {
+                                            val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).apply {
+                                                putExtra(
+                                                    WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                                                    ComponentName(context, LogWallpaperService::class.java)
+                                                )
+                                            }
+                                            context.startActivity(intent)
+                                        } catch (e: Exception) {
+                                            Toast.makeText(context, "Could not open wallpaper picker", Toast.LENGTH_LONG).show()
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = buttonBg),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(1.dp, accentColor, RoundedCornerShape(8.dp)),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = if (isWallpaperActive) "CONFIGURE LIVE WALLPAPER" else "SET AS LIVE WALLPAPER",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        color = accentColor,
+                                        fontSize = 14.sp
+                                    )
+                                }
                             }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = buttonBg),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, accentColor, RoundedCornerShape(8.dp)),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
+                        }
+
+                        // 2. Theme Selection Cards
                         Text(
-                            text = if (isWallpaperActive) "CONFIGURE LIVE WALLPAPER" else "SET AS LIVE WALLPAPER",
+                            text = "> CHOOSE THEME STYLE",
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
                             color = accentColor,
-                            fontSize = 14.sp
-                        )
-                    }
-                }
-            }
-
-            // 2. Theme Selection Cards
-            Text(
-                text = "> CHOOSE THEME STYLE",
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                color = accentColor,
-                fontSize = 12.sp
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                ThemeSelectionCard(
-                    title = "Matrix Digital",
-                    subtitle = "Neon green code streams",
-                    isSelected = selectedTheme == "matrix",
-                    themeColor = accentColor,
-                    cardColor = cardBg,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        selectedTheme = "matrix"
-                        savePref("key_theme", "matrix")
-                    }
-                )
-
-                ThemeSelectionCard(
-                    title = "Vibrant Console",
-                    subtitle = "Color-coded log levels",
-                    isSelected = selectedTheme == "colorful",
-                    themeColor = Color(0xFF00AAFF),
-                    cardColor = cardBg,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        selectedTheme = "colorful"
-                        savePref("key_theme", "colorful")
-                    }
-                )
-            }
-
-            // 3. Matrix Accent Colors Selection (Only visible when Matrix is selected)
-            if (isMatrix) {
-                Text(
-                    text = "> MATRIX ACCENT COLOR",
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    color = accentColor,
-                    fontSize = 12.sp
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    MatrixColorDot("green", Color(0xFF39FF14), selectedMatrixColor) {
-                        selectedMatrixColor = "green"
-                        savePref("key_matrix_color", "green")
-                    }
-                    MatrixColorDot("red", Color(0xFFFF2A2A), selectedMatrixColor) {
-                        selectedMatrixColor = "red"
-                        savePref("key_matrix_color", "red")
-                    }
-                    MatrixColorDot("amber", Color(0xFFFFB000), selectedMatrixColor) {
-                        selectedMatrixColor = "amber"
-                        savePref("key_matrix_color", "amber")
-                    }
-                    MatrixColorDot("blue", Color(0xFF00AAFF), selectedMatrixColor) {
-                        selectedMatrixColor = "blue"
-                        savePref("key_matrix_color", "blue")
-                    }
-                }
-            }
-
-            // 4. Customize Options Card
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, accentColor.copy(alpha = 0.2f), RoundedCornerShape(12.dp)),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Text(
-                        text = "SETTINGS PARAMETERS",
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = accentColor,
-                        fontSize = 13.sp
-                    )
-
-                    // Text Size Slider
-                    Column {
-                        Text(
-                            text = "TEXT SIZE: ${textSize.toInt()} sp",
-                            fontFamily = FontFamily.Monospace,
-                            color = textColor,
                             fontSize = 12.sp
                         )
-                        Slider(
-                            value = textSize,
-                            onValueChange = {
-                                textSize = it
-                                savePref("key_text_size", it)
-                            },
-                            valueRange = 8f..20f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = accentColor,
-                                activeTrackColor = accentColor,
-                                inactiveTrackColor = accentColor.copy(alpha = 0.2f)
-                            )
-                        )
-                    }
 
-                    // Scroll Speed Slider
-                    Column {
-                        Text(
-                            text = "SCROLL SPEED: ${String.format("%.1fx", scrollSpeed)}",
-                            fontFamily = FontFamily.Monospace,
-                            color = textColor,
-                            fontSize = 12.sp
-                        )
-                        Slider(
-                            value = scrollSpeed,
-                            onValueChange = {
-                                scrollSpeed = it
-                                savePref("key_scroll_speed", it)
-                            },
-                            valueRange = 0.5f..3.0f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = accentColor,
-                                activeTrackColor = accentColor,
-                                inactiveTrackColor = accentColor.copy(alpha = 0.2f)
-                            )
-                        )
-                    }
-
-                    HorizontalDivider(color = accentColor.copy(alpha = 0.2f))
-
-                    // Matrix rain toggle
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "MATRIX DIGITAL RAIN",
-                                fontFamily = FontFamily.Monospace,
-                                color = if (isMatrix) textColor else textColor.copy(alpha = 0.4f),
-                                fontSize = 13.sp
-                            )
-                            Text(
-                                text = "Falling digital rain in background",
-                                fontFamily = FontFamily.Monospace,
-                                color = Color.Gray,
-                                fontSize = 10.sp
-                            )
-                        }
-                        Switch(
-                            checked = isMatrixRainEnabled,
-                            onCheckedChange = {
-                                isMatrixRainEnabled = it
-                                savePref("key_matrix_rain", it)
-                            },
-                            enabled = isMatrix,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = accentColor,
-                                checkedTrackColor = accentColor.copy(alpha = 0.5f)
-                            )
-                        )
-                    }
-
-                    // Show Timestamp toggle
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "SHOW TIMESTAMP",
-                                fontFamily = FontFamily.Monospace,
-                                color = textColor,
-                                fontSize = 13.sp
-                            )
-                            Text(
-                                text = "Include [HH:MM:SS] in logs",
-                                fontFamily = FontFamily.Monospace,
-                                color = Color.Gray,
-                                fontSize = 10.sp
-                            )
-                        }
-                        Switch(
-                            checked = showTimestamp,
-                            onCheckedChange = {
-                                showTimestamp = it
-                                savePref("key_show_timestamp", it)
-                            },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = accentColor,
-                                checkedTrackColor = accentColor.copy(alpha = 0.5f)
-                            )
-                        )
-                    }
-
-                    HorizontalDivider(color = accentColor.copy(alpha = 0.2f))
-
-                    // Battery Saver Optimization Toggle
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "BATTERY OPTIMIZATION",
-                                fontFamily = FontFamily.Monospace,
-                                color = textColor,
-                                fontSize = 13.sp
-                            )
-                            Text(
-                                text = "Drops FPS to 30 and disables digital rain when battery <20% or system saver active",
-                                fontFamily = FontFamily.Monospace,
-                                color = Color.Gray,
-                                fontSize = 10.sp
-                            )
-                        }
-                        Switch(
-                            checked = isBatterySaverEnabled,
-                            onCheckedChange = {
-                                isBatterySaverEnabled = it
-                                savePref("key_battery_saver_enabled", it)
-                            },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = accentColor,
-                                checkedTrackColor = accentColor.copy(alpha = 0.5f)
-                            )
-                        )
-                    }
-                }
-            }
-
-            // 5. Filtering and Highlighting Customization Card
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cardBg),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, accentColor.copy(alpha = 0.2f), RoundedCornerShape(12.dp)),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Text(
-                        text = "LOG FILTERING & HIGHLIGHTS",
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        color = accentColor,
-                        fontSize = 13.sp
-                    )
-
-                    // Severity Filter Level Chips
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "MINIMUM LOG SEVERITY LEVEL:",
-                            fontFamily = FontFamily.Monospace,
-                            color = textColor,
-                            fontSize = 12.sp
-                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            val levels = listOf("V", "D", "I", "W", "E")
-                            levels.forEach { lvl ->
-                                val isSelected = filterLevel == lvl
-                                val chipColor = if (isSelected) accentColor else Color.Gray.copy(alpha = 0.2f)
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(chipColor)
-                                        .clickable {
-                                            filterLevel = lvl
-                                            savePref("key_filter_level", lvl)
-                                        }
-                                        .padding(vertical = 6.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
+                            ThemeSelectionCard(
+                                title = "Matrix Digital",
+                                subtitle = "Neon code streams",
+                                isSelected = selectedTheme == "matrix",
+                                themeColor = accentColor,
+                                cardColor = cardBg,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    selectedTheme = "matrix"
+                                    savePref("key_theme", "matrix")
+                                }
+                            )
+
+                            ThemeSelectionCard(
+                                title = "Vibrant Console",
+                                subtitle = "Color-coded log levels",
+                                isSelected = selectedTheme == "colorful",
+                                themeColor = Color.White,
+                                cardColor = cardBg,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    selectedTheme = "colorful"
+                                    savePref("key_theme", "colorful")
+                                }
+                            )
+                        }
+
+                        // 3. Matrix Accent Colors Selection (Only visible when Matrix is selected)
+                        if (isMatrix) {
+                            Text(
+                                text = "> MATRIX ACCENT COLOR",
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = accentColor,
+                                fontSize = 12.sp
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                MatrixColorDot("green", Color(0xFF39FF14), selectedMatrixColor) {
+                                    selectedMatrixColor = "green"
+                                    savePref("key_matrix_color", "green")
+                                }
+                                MatrixColorDot("red", Color(0xFFFF2A2A), selectedMatrixColor) {
+                                    selectedMatrixColor = "red"
+                                    savePref("key_matrix_color", "red")
+                                }
+                                MatrixColorDot("amber", Color(0xFFFFB000), selectedMatrixColor) {
+                                    selectedMatrixColor = "amber"
+                                    savePref("key_matrix_color", "amber")
+                                }
+                                MatrixColorDot("blue", Color(0xFF00AAFF), selectedMatrixColor) {
+                                    selectedMatrixColor = "blue"
+                                    savePref("key_matrix_color", "blue")
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        // 6. Live Preview Terminal Card
+                        Text(
+                            text = "> REAL-TIME PREVIEW WINDOW",
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            color = accentColor,
+                            fontSize = 12.sp
+                        )
+
+                        PreviewTerminal(
+                            themeType = selectedTheme,
+                            matrixColorKey = selectedMatrixColor,
+                            textSizeSp = textSize,
+                            isMatrixRainEnabled = isMatrixRainEnabled && isMatrix,
+                            showTimestamp = showTimestamp,
+                            filterLevelKey = filterLevel,
+                            filterTagsKey = filterTags,
+                            highlightKeywordKey = highlightKeyword,
+                            cardBg = cardBg,
+                            accentColor = accentColor
+                        )
+                    } else {
+                        // 4. Customize Options Card
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = cardBg),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, accentColor.copy(alpha = 0.2f), RoundedCornerShape(12.dp)),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                Text(
+                                    text = "SETTINGS PARAMETERS",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor,
+                                    fontSize = 13.sp
+                                )
+
+                                // Text Size Slider
+                                Column {
                                     Text(
-                                        text = when(lvl) {
-                                            "V" -> "VERB"
-                                            "D" -> "DEBG"
-                                            "I" -> "INFO"
-                                            "W" -> "WARN"
-                                            else -> "ERR"
+                                        text = "TEXT SIZE: ${textSize.toInt()} sp",
+                                        fontFamily = FontFamily.Monospace,
+                                        color = textColor,
+                                        fontSize = 12.sp
+                                    )
+                                    Slider(
+                                        value = textSize,
+                                        onValueChange = {
+                                            textSize = it
+                                            savePref("key_text_size", it)
                                         },
+                                        valueRange = 8f..20f,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = accentColor,
+                                            activeTrackColor = accentColor,
+                                            inactiveTrackColor = accentColor.copy(alpha = 0.2f)
+                                        )
+                                    )
+                                }
+
+                                // Scroll Speed Slider
+                                Column {
+                                    Text(
+                                        text = "SCROLL SPEED: ${String.format("%.1fx", scrollSpeed)}",
+                                        fontFamily = FontFamily.Monospace,
+                                        color = textColor,
+                                        fontSize = 12.sp
+                                    )
+                                    Slider(
+                                        value = scrollSpeed,
+                                        onValueChange = {
+                                            scrollSpeed = it
+                                            savePref("key_scroll_speed", it)
+                                        },
+                                        valueRange = 0.5f..3.0f,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = accentColor,
+                                            activeTrackColor = accentColor,
+                                            inactiveTrackColor = accentColor.copy(alpha = 0.2f)
+                                        )
+                                    )
+                                }
+
+                                HorizontalDivider(color = accentColor.copy(alpha = 0.2f))
+
+                                // Matrix rain toggle
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "MATRIX DIGITAL RAIN",
+                                            fontFamily = FontFamily.Monospace,
+                                            color = if (isMatrix) textColor else textColor.copy(alpha = 0.4f),
+                                            fontSize = 13.sp
+                                        )
+                                        Text(
+                                            text = "Falling digital rain in background",
+                                            fontFamily = FontFamily.Monospace,
+                                            color = Color.Gray,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                    Switch(
+                                        checked = isMatrixRainEnabled,
+                                        onCheckedChange = {
+                                            isMatrixRainEnabled = it
+                                            savePref("key_matrix_rain", it)
+                                        },
+                                        enabled = isMatrix,
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = accentColor,
+                                            checkedTrackColor = accentColor.copy(alpha = 0.5f)
+                                        )
+                                    )
+                                }
+
+                                // Show Timestamp toggle
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "SHOW TIMESTAMP",
+                                            fontFamily = FontFamily.Monospace,
+                                            color = textColor,
+                                            fontSize = 13.sp
+                                        )
+                                        Text(
+                                            text = "Include [HH:MM:SS] in logs",
+                                            fontFamily = FontFamily.Monospace,
+                                            color = Color.Gray,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                    Switch(
+                                        checked = showTimestamp,
+                                        onCheckedChange = {
+                                            showTimestamp = it
+                                            savePref("key_show_timestamp", it)
+                                        },
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = accentColor,
+                                            checkedTrackColor = accentColor.copy(alpha = 0.5f)
+                                        )
+                                    )
+                                }
+
+                                HorizontalDivider(color = accentColor.copy(alpha = 0.2f))
+
+                                // Battery Saver Optimization Toggle
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "BATTERY OPTIMIZATION",
+                                            fontFamily = FontFamily.Monospace,
+                                            color = textColor,
+                                            fontSize = 13.sp
+                                        )
+                                        Text(
+                                            text = "Drops FPS to 30 and disables digital rain when battery <20% or system saver active",
+                                            fontFamily = FontFamily.Monospace,
+                                            color = Color.Gray,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                    Switch(
+                                        checked = isBatterySaverEnabled,
+                                        onCheckedChange = {
+                                            isBatterySaverEnabled = it
+                                            savePref("key_battery_saver_enabled", it)
+                                        },
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = accentColor,
+                                            checkedTrackColor = accentColor.copy(alpha = 0.5f)
+                                        )
+                                    )
+                                }
+                            }
+                        }
+
+                        // 5. Filtering and Highlighting Customization Card
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = cardBg),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, accentColor.copy(alpha = 0.2f), RoundedCornerShape(12.dp)),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                Text(
+                                    text = "LOG FILTERING & HIGHLIGHTS",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor,
+                                    fontSize = 13.sp
+                                )
+
+                                // Severity Filter Level Chips
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = "MINIMUM LOG SEVERITY LEVEL:",
+                                        fontFamily = FontFamily.Monospace,
+                                        color = textColor,
+                                        fontSize = 12.sp
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        val levels = listOf("V", "D", "I", "W", "E")
+                                        levels.forEach { lvl ->
+                                            val isSelected = filterLevel == lvl
+                                            val chipBg = if (isSelected) Color.White else Color.White.copy(alpha = 0.12f)
+                                            val chipTextColor = if (isSelected) Color.Black else Color.White.copy(alpha = 0.7f)
+                                            val chipBorderColor = Color.White.copy(alpha = if (isSelected) 0.8f else 0.2f)
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(chipBg)
+                                                    .border(1.dp, chipBorderColor, RoundedCornerShape(6.dp))
+                                                    .clickable {
+                                                        filterLevel = lvl
+                                                        savePref("key_filter_level", lvl)
+                                                    }
+                                                    .padding(vertical = 6.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = when(lvl) {
+                                                        "V" -> "VERB"
+                                                        "D" -> "DEBG"
+                                                        "I" -> "INFO"
+                                                        "W" -> "WARN"
+                                                        else -> "ERR"
+                                                    },
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = chipTextColor,
+                                                    fontSize = 10.sp
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Exclude/Include Tags Filter Field
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = "FILTER TAGS (COMMA SEPARATED):",
+                                        fontFamily = FontFamily.Monospace,
+                                        color = textColor,
+                                        fontSize = 12.sp
+                                    )
+                                    OutlinedTextField(
+                                        value = filterTags,
+                                        onValueChange = {
+                                            filterTags = it
+                                            savePref("key_filter_tags", it)
+                                        },
+                                        textStyle = TextStyle(fontFamily = FontFamily.Monospace, color = Color.White, fontSize = 12.sp),
+                                        placeholder = {
+                                            Text(
+                                                "-SensorHub,-dalvikvm",
+                                                fontFamily = FontFamily.Monospace,
+                                                color = Color.Gray,
+                                                fontSize = 12.sp
+                                            )
+                                        },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = accentColor,
+                                            unfocusedBorderColor = accentColor.copy(alpha = 0.3f),
+                                            focusedLabelColor = accentColor
+                                        )
+                                    )
+                                }
+
+                                // Keyword Highlight Field
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = "HIGHLIGHT KEYWORD IN LOGS:",
+                                        fontFamily = FontFamily.Monospace,
+                                        color = textColor,
+                                        fontSize = 12.sp
+                                    )
+                                    OutlinedTextField(
+                                        value = highlightKeyword,
+                                        onValueChange = {
+                                            highlightKeyword = it
+                                            savePref("key_highlight_keyword", it)
+                                        },
+                                        textStyle = TextStyle(fontFamily = FontFamily.Monospace, color = Color.White, fontSize = 12.sp),
+                                        placeholder = {
+                                            Text(
+                                                "error, crash, failed",
+                                                fontFamily = FontFamily.Monospace,
+                                                color = Color.Gray,
+                                                fontSize = 12.sp
+                                            )
+                                        },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = accentColor,
+                                            unfocusedBorderColor = accentColor.copy(alpha = 0.3f),
+                                            focusedLabelColor = accentColor
+                                        )
+                                    )
+                                }
+                            }
+                        }
+
+                        // 7. ADB System Log Permission Card
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = cardBg),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isPermissionGranted) Color(0xFF00C853).copy(alpha = 0.4f) else Color(0xFFFFAB00).copy(alpha = 0.4f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = if (isPermissionGranted) "[✓]" else "[!]",
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isSelected) Color.Black else Color.Gray,
-                                        fontSize = 10.sp
+                                        color = if (isPermissionGranted) Color(0xFF00C853) else Color(0xFFFFAB00),
+                                        fontSize = 14.sp
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = if (isPermissionGranted) "SYSTEM LOG READ PERMISSION: GRANTED" else "READ SYSTEM LOGS: FALLBACK SIMULATION",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isPermissionGranted) Color(0xFF00C853) else Color(0xFFFFAB00),
+                                        fontSize = 12.sp
+                                    )
+                                }
+
+                                if (!isPermissionGranted) {
+                                    Text(
+                                        text = "To stream real, system-wide logs, you must grant the READ_LOGS permission via ADB. Otherwise, simulated log flows are shown.",
+                                        fontFamily = FontFamily.Monospace,
+                                        color = textColor.copy(alpha = 0.8f),
+                                        fontSize = 11.sp
+                                    )
+
+                                    val adbCommand = "adb shell pm grant ${context.packageName} android.permission.READ_LOGS"
+
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(Color.Black.copy(alpha = 0.4f))
+                                            .border(1.dp, Color.Gray.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
+                                            .padding(8.dp)
+                                    ) {
+                                        Text(
+                                            text = adbCommand,
+                                            fontFamily = ActualMonospace,
+                                            color = Color.LightGray,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+
+                                    Button(
+                                        onClick = {
+                                            clipboardManager.setText(AnnotatedString(adbCommand))
+                                            Toast.makeText(context, "Command copied to clipboard!", Toast.LENGTH_SHORT).show()
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
+                                        modifier = Modifier
+                                            .align(Alignment.End)
+                                            .border(1.dp, Color(0xFFFFAB00), RoundedCornerShape(6.dp)),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = "COPY ADB COMMAND",
+                                            fontFamily = FontFamily.Monospace,
+                                            color = Color(0xFFFFAB00),
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = "System log read permission is active. The live wallpaper is reading real system-wide events and displaying them dynamically.",
+                                        fontFamily = FontFamily.Monospace,
+                                        color = Color(0xFF00C853).copy(alpha = 0.8f),
+                                        fontSize = 11.sp
                                     )
                                 }
                             }
                         }
                     }
-
-                    // Exclude/Include Tags Filter Field
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "FILTER TAGS (COMMA SEPARATED):",
-                            fontFamily = FontFamily.Monospace,
-                            color = textColor,
-                            fontSize = 12.sp
-                        )
-                        OutlinedTextField(
-                            value = filterTags,
-                            onValueChange = {
-                                filterTags = it
-                                savePref("key_filter_tags", it)
-                            },
-                            textStyle = TextStyle(fontFamily = FontFamily.Monospace, color = Color.White, fontSize = 12.sp),
-                            placeholder = {
-                                Text(
-                                    "-SensorHub,-dalvikvm",
-                                    fontFamily = FontFamily.Monospace,
-                                    color = Color.Gray,
-                                    fontSize = 12.sp
-                                )
-                            },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = accentColor,
-                                unfocusedBorderColor = accentColor.copy(alpha = 0.3f),
-                                focusedLabelColor = accentColor
-                            )
-                        )
-                    }
-
-                    // Keyword Highlight Field
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "HIGHLIGHT KEYWORD IN LOGS:",
-                            fontFamily = FontFamily.Monospace,
-                            color = textColor,
-                            fontSize = 12.sp
-                        )
-                        OutlinedTextField(
-                            value = highlightKeyword,
-                            onValueChange = {
-                                highlightKeyword = it
-                                savePref("key_highlight_keyword", it)
-                            },
-                            textStyle = TextStyle(fontFamily = FontFamily.Monospace, color = Color.White, fontSize = 12.sp),
-                            placeholder = {
-                                Text(
-                                    "error, crash, failed",
-                                    fontFamily = FontFamily.Monospace,
-                                    color = Color.Gray,
-                                    fontSize = 12.sp
-                                )
-                            },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = accentColor,
-                                unfocusedBorderColor = accentColor.copy(alpha = 0.3f),
-                                focusedLabelColor = accentColor
-                            )
-                        )
-                    }
                 }
             }
 
-            // 6. Live Preview Terminal Card
-            Text(
-                text = "> REAL-TIME PREVIEW WINDOW",
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-                color = accentColor,
-                fontSize = 12.sp
-            )
-
-            PreviewTerminal(
-                themeType = selectedTheme,
-                matrixColorKey = selectedMatrixColor,
-                textSizeSp = textSize,
-                isMatrixRainEnabled = isMatrixRainEnabled && isMatrix,
-                showTimestamp = showTimestamp,
-                filterLevelKey = filterLevel,
-                filterTagsKey = filterTags,
-                highlightKeywordKey = highlightKeyword,
-                cardBg = cardBg,
-                accentColor = accentColor
-            )
-
-            // 7. ADB System Log Permission Card
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cardBg),
+            // Floating Navigation Bar (Liquid Glass Aesthetic)
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .border(
-                        width = 1.dp,
-                        color = if (isPermissionGranted) Color(0xFF00C853).copy(alpha = 0.4f) else Color(0xFFFFAB00).copy(alpha = 0.4f),
-                        shape = RoundedCornerShape(12.dp)
-                    ),
-                shape = RoundedCornerShape(12.dp)
+                    .padding(bottom = 24.dp)
+                    .align(Alignment.BottomCenter)
+                    .width(280.dp)
+                    .height(56.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.7f)) // Glass base
+                    .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape) // Glass highlight
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                // Sliding indicator with spring physics
+                val targetOffset = if (currentTab == "home") 4.dp else 140.dp
+                val animatedOffset by animateDpAsState(
+                    targetValue = targetOffset,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "tab_slide"
+                )
+
+                val navIndicatorColor = accentColor
+
+                Box(
+                    modifier = Modifier
+                        .offset(x = animatedOffset, y = 4.dp)
+                        .width(136.dp)
+                        .height(48.dp)
+                        .clip(CircleShape)
+                        .background(navIndicatorColor.copy(alpha = 0.2f))
+                        .border(1.5.dp, navIndicatorColor, CircleShape)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable { currentTab = "home" },
+                        contentAlignment = Alignment.Center
+                    ) {
                         Text(
-                            text = if (isPermissionGranted) "[✓]" else "[!]",
+                            text = "⌂ HOME",
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
-                            color = if (isPermissionGranted) Color(0xFF00C853) else Color(0xFFFFAB00),
-                            fontSize = 14.sp
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = if (isPermissionGranted) "SYSTEM LOG READ PERMISSION: GRANTED" else "READ SYSTEM LOGS: FALLBACK SIMULATION",
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isPermissionGranted) Color(0xFF00C853) else Color(0xFFFFAB00),
+                            color = if (currentTab == "home") accentColor else Color.Gray,
                             fontSize = 12.sp
                         )
                     }
 
-                    if (!isPermissionGranted) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable { currentTab = "settings" },
+                        contentAlignment = Alignment.Center
+                    ) {
                         Text(
-                            text = "To stream real, system-wide logs, you must grant the READ_LOGS permission via ADB. Otherwise, simulated log flows are shown.",
+                            text = "⚙ SETTINGS",
                             fontFamily = FontFamily.Monospace,
-                            color = textColor.copy(alpha = 0.8f),
-                            fontSize = 11.sp
-                        )
-
-                        val adbCommand = "adb shell pm grant ${context.packageName} android.permission.READ_LOGS"
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(Color.Black.copy(alpha = 0.4f))
-                                .border(1.dp, Color.Gray.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
-                                .padding(8.dp)
-                        ) {
-                            Text(
-                                text = adbCommand,
-                                fontFamily = FontFamily.Monospace,
-                                color = Color.LightGray,
-                                fontSize = 10.sp
-                            )
-                        }
-
-                        Button(
-                            onClick = {
-                                clipboardManager.setText(AnnotatedString(adbCommand))
-                                Toast.makeText(context, "Command copied to clipboard!", Toast.LENGTH_SHORT).show()
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
-                            modifier = Modifier
-                                .align(Alignment.End)
-                                .border(1.dp, Color(0xFFFFAB00), RoundedCornerShape(6.dp)),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = "COPY ADB COMMAND",
-                                fontFamily = FontFamily.Monospace,
-                                color = Color(0xFFFFAB00),
-                                fontSize = 11.sp
-                            )
-                        }
-                    } else {
-                        Text(
-                            text = "System log read permission is active. The live wallpaper is reading real system-wide events and displaying them dynamically.",
-                            fontFamily = FontFamily.Monospace,
-                            color = Color(0xFF00C853).copy(alpha = 0.8f),
-                            fontSize = 11.sp
+                            fontWeight = FontWeight.Bold,
+                            color = if (currentTab == "settings") accentColor else Color.Gray,
+                            fontSize = 12.sp
                         )
                     }
                 }
@@ -777,7 +895,7 @@ fun PreviewTerminal(
         var nextIdx = 5
         while (true) {
             delay(1500)
-            if (previewLogs.size > 8) {
+            if (previewLogs.size > 28) {
                 previewLogs.removeAt(0)
             }
             previewLogs.add(mockLogs[nextIdx % mockLogs.size])
@@ -837,28 +955,26 @@ fun PreviewTerminal(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(180.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(terminalBg)
-            .border(1.dp, accentColor.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-            .padding(12.dp)
+            .height(500.dp)
+            .padding(horizontal = 4.dp, vertical = 8.dp)
     ) {
         if (isMatrix && isMatrixRainEnabled) {
             PreviewMatrixRainOverlay(matrixTextColor)
         }
 
-        // Draw logs
+        // Draw logs (newest at the top)
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Bottom
+            verticalArrangement = Arrangement.Top
         ) {
-            filteredPreviewLogs.forEachIndexed { index, log ->
+            val reversedLogs = filteredPreviewLogs.asReversed()
+            reversedLogs.forEachIndexed { index, log ->
                 val timeStr = if (showTimestamp) {
                     val sdf = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
                     "[${sdf.format(Date())}] "
                 } else ""
                 
-                val alpha = (index + 2).toFloat() / 10f
+                val alpha = (1.0f - (index.toFloat() / reversedLogs.size.coerceAtLeast(1).toFloat()) * 0.85f).coerceIn(0.15f, 1.0f)
                 val fullText = "$timeStr${log.level}/${log.tag}: ${log.message}"
                 val isHighlighted = highlightKeywordKey.isNotEmpty() && fullText.contains(highlightKeywordKey, ignoreCase = true)
                 
@@ -872,31 +988,36 @@ fun PreviewTerminal(
                         Text(
                             text = fullText,
                             color = if (isHighlighted) matrixHighlightColor else matrixTextColor,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = ActualMonospace,
                             fontSize = (textSizeSp - 1).coerceAtLeast(8f).sp,
-                            lineHeight = (textSizeSp + 2).sp
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     } else {
                         val tagColor = getLogLevelColor(log.level)
+                        val msgColor = if (isHighlighted) {
+                            Color.White
+                        } else if (log.level == 'E' || log.level == 'F' || log.level == 'W') {
+                            tagColor
+                        } else {
+                            Color(0xFFDDDDDD)
+                        }
+                        val annotatedText = buildAnnotatedString {
+                            withStyle(SpanStyle(color = tagColor, fontWeight = FontWeight.Bold)) {
+                                append("$timeStr${log.level}/${log.tag}: ")
+                            }
+                            withStyle(SpanStyle(color = msgColor)) {
+                                append(log.message)
+                            }
+                        }
                         Text(
-                            text = "$timeStr${log.level}/${log.tag}: ",
-                            color = tagColor,
-                            fontFamily = FontFamily.Monospace,
+                            text = annotatedText,
+                            fontFamily = ActualMonospace,
                             fontSize = (textSizeSp - 1).coerceAtLeast(8f).sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = log.message,
-                            color = if (isHighlighted) {
-                                Color(0xFFFF0080) // Pink highlight in console mode
-                            } else if (log.level == 'E' || log.level == 'F' || log.level == 'W') {
-                                tagColor
-                            } else {
-                                Color(0xFFDDDDDD)
-                            },
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = (textSizeSp - 1).coerceAtLeast(8f).sp,
-                            lineHeight = (textSizeSp + 2).sp
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -931,11 +1052,11 @@ fun PreviewMatrixRainOverlay(color: Color) {
                         .alpha(0.08f),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("日", color = color, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                    Text("ハ", color = color, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                    Text("ミ", color = color, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                    Text("ヲ", color = color, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
-                    Text("ツ", color = color, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                    Text("日", color = color, fontFamily = ActualMonospace, fontSize = 10.sp)
+                    Text("ハ", color = color, fontFamily = ActualMonospace, fontSize = 10.sp)
+                    Text("ミ", color = color, fontFamily = ActualMonospace, fontSize = 10.sp)
+                    Text("ヲ", color = color, fontFamily = ActualMonospace, fontSize = 10.sp)
+                    Text("ツ", color = color, fontFamily = ActualMonospace, fontSize = 10.sp)
                 }
             }
         }
@@ -972,7 +1093,7 @@ fun ThemeSelectionCard(
             ) {
                 Text(
                     text = title,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = ActualMonospace,
                     fontWeight = FontWeight.Bold,
                     color = if (isSelected) themeColor else Color.Gray,
                     fontSize = 13.sp
@@ -987,7 +1108,7 @@ fun ThemeSelectionCard(
             }
             Text(
                 text = subtitle,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = ActualMonospace,
                 color = Color.Gray,
                 fontSize = 9.sp,
                 lineHeight = 12.sp
@@ -1028,7 +1149,7 @@ fun BlinkingCursor(color: Color) {
     )
     Text(
         text = "_",
-        fontFamily = FontFamily.Monospace,
+        fontFamily = ActualMonospace,
         fontWeight = FontWeight.Bold,
         color = color,
         fontSize = 20.sp,

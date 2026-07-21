@@ -33,6 +33,7 @@ class LogStreamer(private val context: Context) {
     var onLogAdded: ((LogLine) -> Unit)? = null
 
     private val random = Random(System.currentTimeMillis())
+    private val logLevels = listOf('V', 'D', 'I', 'W', 'E', 'F')
 
     private val simulatedTags = listOf(
         "ActivityManager", "PackageManager", "WindowManager", "WifiService", 
@@ -116,64 +117,56 @@ class LogStreamer(private val context: Context) {
     init {
         rawLogs.add(LogLine('I', "LogPaper", "Initializing LogPaper Service..."))
         rawLogs.add(LogLine('I', "LogPaper", "Checking system environment..."))
-        // Pre-fill with 60 simulated logs so it looks like a busy hacker phone immediately
         for (i in 1..60) {
-            val tag = simulatedTags[random.nextInt(simulatedTags.size)]
-            val messages = simulatedMessages[tag] ?: listOf("System update ping")
-            var rawMsg = messages[random.nextInt(messages.size)]
-            
-            val val1 = random.nextInt(100, 15000)
-            val val2 = random.nextInt(10, 100)
-            val val3 = random.nextInt(100, 2000)
-            
-            val msg = try {
-                if (rawMsg.contains("%d") && rawMsg.contains("%%")) {
-                    rawMsg.replace("%%", "%").replace("%d", val1.toString())
-                } else if (rawMsg.contains("%d")) {
-                    rawMsg.format(val1)
-                } else if (rawMsg.contains("%dmA")) {
-                    rawMsg.format(val3)
-                } else {
-                    rawMsg
-                }
-            } catch (e: Exception) {
-                rawMsg
-            }
-            
-            val levelRand = random.nextFloat()
-            val level = when {
-                levelRand < 0.40f -> 'D'
-                levelRand < 0.75f -> 'I'
-                levelRand < 0.90f -> 'V'
-                levelRand < 0.97f -> 'W'
-                levelRand < 0.99f -> 'E'
-                else -> 'F'
-            }
-            rawLogs.add(LogLine(level, tag, msg))
+            rawLogs.add(generateSimulatedLog())
         }
     }
 
-
-
-    private val logLevels = listOf('V', 'D', 'I', 'W', 'E', 'F')
+    private fun generateSimulatedLog(): LogLine {
+        val tag = simulatedTags[random.nextInt(simulatedTags.size)]
+        val messages = simulatedMessages[tag] ?: listOf("System update ping")
+        val rawMsg = messages[random.nextInt(messages.size)]
+        
+        val val1 = random.nextInt(100, 15000)
+        val val3 = random.nextInt(100, 2000)
+        
+        val msg = try {
+            if (rawMsg.contains("%d") && rawMsg.contains("%%")) {
+                rawMsg.replace("%%", "%").replace("%d", val1.toString())
+            } else if (rawMsg.contains("%d")) {
+                rawMsg.format(val1)
+            } else if (rawMsg.contains("%dmA")) {
+                rawMsg.format(val3)
+            } else {
+                rawMsg
+            }
+        } catch (e: Exception) {
+            rawMsg
+        }
+        
+        val levelRand = random.nextFloat()
+        val level = when {
+            levelRand < 0.40f -> 'D'
+            levelRand < 0.75f -> 'I'
+            levelRand < 0.90f -> 'V'
+            levelRand < 0.97f -> 'W'
+            levelRand < 0.99f -> 'E'
+            else -> 'F'
+        }
+        return LogLine(level, tag, msg)
+    }
 
     @Synchronized
     fun start() {
         if (isRunning) return
         isRunning = true
 
-        // Start reading actual logcat
-        val newLogcatThread = Thread {
-            readLogcat()
-        }
+        val newLogcatThread = Thread { readLogcat() }
         logcatThread = newLogcatThread
         newLogcatThread.name = "LogcatReaderThread"
         newLogcatThread.start()
 
-        // Start simulation engine to inject simulated logs
-        val newSimThread = Thread {
-            runSimulation()
-        }
+        val newSimThread = Thread { runSimulation() }
         simulationThread = newSimThread
         newSimThread.name = "LogSimulationThread"
         newSimThread.start()
@@ -209,7 +202,6 @@ class LogStreamer(private val context: Context) {
     private fun readLogcat() {
         val currentThread = Thread.currentThread()
         try {
-            // Run logcat in brief format, reading only recent history on startup and continuing to stream
             val builder = ProcessBuilder("logcat", "-v", "brief", "-T", "50")
             val proc = builder.start()
             
@@ -266,11 +258,9 @@ class LogStreamer(private val context: Context) {
                 
                 val colonIdx = remainder.indexOf(':')
                 if (colonIdx != -1) {
-                    var tagWithPid = remainder.substring(0, colonIdx).trim()
-                    
+                    val tagWithPid = remainder.substring(0, colonIdx).trim()
                     val parenIdx = tagWithPid.indexOf('(')
                     val tag = if (parenIdx != -1) tagWithPid.substring(0, parenIdx).trim() else tagWithPid
-                    
                     val message = remainder.substring(colonIdx + 1).trim()
                     return LogLine(level, tag, message)
                 }
@@ -287,10 +277,6 @@ class LogStreamer(private val context: Context) {
         SystemClock.sleep(2500)
         
         while (currentThread == simulationThread) {
-            val recentLogsCount = rawLogs.size
-            val isFallback = recentLogsCount < 15
-            
-            // Fast simulation for hacker feel
             val delay = random.nextLong(50, 300)
             
             try {
@@ -300,40 +286,7 @@ class LogStreamer(private val context: Context) {
             }
 
             if (currentThread != simulationThread) break
-
-            val tag = simulatedTags[random.nextInt(simulatedTags.size)]
-            val messages = simulatedMessages[tag] ?: listOf("System update ping")
-            var rawMsg = messages[random.nextInt(messages.size)]
-            
-            val val1 = random.nextInt(100, 15000)
-            val val2 = random.nextInt(10, 100)
-            val val3 = random.nextInt(100, 2000)
-            
-            val msg = try {
-                if (rawMsg.contains("%d") && rawMsg.contains("%%")) {
-                    rawMsg.replace("%%", "%").replace("%d", val1.toString())
-                } else if (rawMsg.contains("%d")) {
-                    rawMsg.format(val1)
-                } else if (rawMsg.contains("%dmA")) {
-                    rawMsg.format(val3)
-                } else {
-                    rawMsg
-                }
-            } catch (e: Exception) {
-                rawMsg
-            }
-            
-            val levelRand = random.nextFloat()
-            val level = when {
-                levelRand < 0.40f -> 'D'
-                levelRand < 0.75f -> 'I'
-                levelRand < 0.90f -> 'V'
-                levelRand < 0.97f -> 'W'
-                levelRand < 0.99f -> 'E'
-                else -> 'F'
-            }
-            
-            addLog(LogLine(level, tag, msg))
+            addLog(generateSimulatedLog())
         }
     }
 }
