@@ -1,24 +1,28 @@
 ```
 # Compiled and build artifacts
 *.class
-*.o
-*.obj
+*.jar
+*.war
+*.aar
+*.dex
 *.so
 *.dll
 *.exe
-*.a
+*.obj
+*.o
 *.out
-build/
-dist/
 
 # Dependencies
-.venv/
+node_modules/
 venv/
+.venv/
 __pycache__/
 .mypy_cache/
 .pytest_cache/
-.gradle/
 target/
+.gradle/
+build/
+dist/
 
 # Logs and temp files
 *.log
@@ -34,12 +38,15 @@ target/
 # Editors
 .vscode/
 .idea/
+*.iml
+*.ipr
+*.iws
 
-# System files
+# OS
 .DS_Store
 Thumbs.db
 
-# Coverage reports
+# Coverage
 coverage/
 htmlcov/
 .coverage
@@ -63,8 +70,4 @@ htmlcov/
 *.Z
 *.lz
 *.lzo
-*.tar.gz
-*.tar.bz2
-*.tar.xz
-*.tar.zst
 ```

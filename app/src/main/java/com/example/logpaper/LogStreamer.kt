@@ -6,6 +6,7 @@ import android.util.Log
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 
 data class LogLine(
@@ -28,6 +29,7 @@ class LogStreamer(private val context: Context) {
     // Raw log lines history (thread-safe)
     private val rawLogs = ConcurrentLinkedQueue<LogLine>()
     private val maxRawLogs = 500
+    private val logCount = AtomicInteger(0)
 
     // Callback when a new log line is added
     var onLogAdded: ((LogLine) -> Unit)? = null
@@ -116,6 +118,7 @@ class LogStreamer(private val context: Context) {
     init {
         rawLogs.add(LogLine('I', "LogPaper", "Initializing LogPaper Service..."))
         rawLogs.add(LogLine('I', "LogPaper", "Checking system environment..."))
+        logCount.addAndGet(2)
         // Pre-fill with 60 simulated logs so it looks like a busy hacker phone immediately
         for (i in 1..60) {
             val tag = simulatedTags[random.nextInt(simulatedTags.size)]
@@ -123,22 +126,9 @@ class LogStreamer(private val context: Context) {
             var rawMsg = messages[random.nextInt(messages.size)]
             
             val val1 = random.nextInt(100, 15000)
-            val val2 = random.nextInt(10, 100)
             val val3 = random.nextInt(100, 2000)
             
-            val msg = try {
-                if (rawMsg.contains("%d") && rawMsg.contains("%%")) {
-                    rawMsg.replace("%%", "%").replace("%d", val1.toString())
-                } else if (rawMsg.contains("%d")) {
-                    rawMsg.format(val1)
-                } else if (rawMsg.contains("%dmA")) {
-                    rawMsg.format(val3)
-                } else {
-                    rawMsg
-                }
-            } catch (e: Exception) {
-                rawMsg
-            }
+            val msg = formatMessage(rawMsg, val1, val3)
             
             val levelRand = random.nextFloat()
             val level = when {
@@ -150,10 +140,21 @@ class LogStreamer(private val context: Context) {
                 else -> 'F'
             }
             rawLogs.add(LogLine(level, tag, msg))
+            logCount.incrementAndGet()
         }
     }
 
-
+    private fun formatMessage(rawMsg: String, val1: Int, val3: Int): String {
+        return if (rawMsg.contains("%%")) {
+            rawMsg.replace("%%", "%").replace("%d", val1.toString())
+        } else if (rawMsg.contains("%dmA")) {
+            rawMsg.replace("%dmA", "${val3}mA")
+        } else if (rawMsg.contains("%d")) {
+            rawMsg.replace("%d", val1.toString())
+        } else {
+            rawMsg
+        }
+    }
 
     private val logLevels = listOf('V', 'D', 'I', 'W', 'E', 'F')
 
@@ -198,10 +199,16 @@ class LogStreamer(private val context: Context) {
         return rawLogs.toList()
     }
 
+    fun getRawLogsCount(): Int {
+        return logCount.get()
+    }
+
     private fun addLog(log: LogLine) {
         rawLogs.add(log)
+        logCount.incrementAndGet()
         while (rawLogs.size > maxRawLogs) {
             rawLogs.poll()
+            logCount.decrementAndGet()
         }
         onLogAdded?.invoke(log)
     }
@@ -306,22 +313,9 @@ class LogStreamer(private val context: Context) {
             var rawMsg = messages[random.nextInt(messages.size)]
             
             val val1 = random.nextInt(100, 15000)
-            val val2 = random.nextInt(10, 100)
             val val3 = random.nextInt(100, 2000)
             
-            val msg = try {
-                if (rawMsg.contains("%d") && rawMsg.contains("%%")) {
-                    rawMsg.replace("%%", "%").replace("%d", val1.toString())
-                } else if (rawMsg.contains("%d")) {
-                    rawMsg.format(val1)
-                } else if (rawMsg.contains("%dmA")) {
-                    rawMsg.format(val3)
-                } else {
-                    rawMsg
-                }
-            } catch (e: Exception) {
-                rawMsg
-            }
+            val msg = formatMessage(rawMsg, val1, val3)
             
             val levelRand = random.nextFloat()
             val level = when {
