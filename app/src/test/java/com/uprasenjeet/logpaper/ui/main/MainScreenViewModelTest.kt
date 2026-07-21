@@ -1,6 +1,6 @@
-package com.example.logpaper.ui.main
+package com.uprasenjeet.logpaper.ui.main
 
-import com.example.logpaper.data.DataRepository
+import com.uprasenjeet.logpaper.data.DataRepository
 import junit.framework.TestCase.assertEquals
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first

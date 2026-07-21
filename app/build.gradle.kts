@@ -5,10 +5,10 @@ plugins {
 }
 
 android {
-    namespace = "com.example.logpaper"
+    namespace = "com.uprasenjeet.logpaper"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.example.logpaper"
+        applicationId = "com.uprasenjeet.logpaper"
         minSdk = 24
         targetSdk = 36
         versionCode = 1

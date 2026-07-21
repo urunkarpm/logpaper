@@ -1,4 +1,4 @@
-package com.example.logpaper
+package com.uprasenjeet.logpaper
 
 import android.content.Context
 import android.os.SystemClock
@@ -45,13 +45,13 @@ class LogStreamer(private val context: Context) {
         "ActivityManager" to listOf(
             "Start proc %d:com.google.android.apps.maps/u0a123 for service...",
             "Activity paused: com.android.launcher3/.Launcher",
-            "Activity resumed: com.example.logpaper/.MainActivity",
+            "Activity resumed: com.uprasenjeet.logpaper/.MainActivity",
             "Killing %d:com.android.chrome/u0a95 (adj 905): empty #17",
             "Reported process state changed: active PID=%d",
             "ANR in com.example.sluggishapp (time outbound: 5000ms)"
         ),
         "PackageManager" to listOf(
-            "Querying compiler stats for com.example.logpaper",
+            "Querying compiler stats for com.uprasenjeet.logpaper",
             "Resolved intent: Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] ... }",
             "Package com.example.newapp installed successfully",
             "Updating package signatures for uid %d"
@@ -69,7 +69,7 @@ class LogStreamer(private val context: Context) {
         ),
         "dalvikvm" to listOf(
             "GC_CONCURRENT freed %dK, 12%% free 9543K/10240K, paused 2ms+3ms",
-            "JIT compiled com.example.logpaper.LogWallpaperService.draw (1200 bytes)",
+            "JIT compiled com.uprasenjeet.logpaper.LogWallpaperService.draw (1200 bytes)",
             "Growing heap (total allocated 23M) by %dKB"
         ),
         "Kernel" to listOf(
@@ -104,7 +104,7 @@ class LogStreamer(private val context: Context) {
             "Connected to remote device 00:AA:BB:CC:DD:EE"
         ),
         "NotificationService" to listOf(
-            "EnqueueNotificationInternal: pkg=com.example.logpaper, id=%d",
+            "EnqueueNotificationInternal: pkg=com.uprasenjeet.logpaper, id=%d",
             "Cancelling notification from pkg=com.whatsapp, id=%d"
         ),
         "AudioService" to listOf(

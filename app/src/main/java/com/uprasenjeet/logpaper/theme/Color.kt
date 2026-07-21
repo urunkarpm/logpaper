@@ -1,4 +1,4 @@
-package com.example.logpaper.theme
+package com.uprasenjeet.logpaper.theme
 
 import androidx.compose.ui.graphics.Color
 

@@ -1,4 +1,4 @@
-package com.example.logpaper.ui.main
+package com.uprasenjeet.logpaper.ui.main
 
 import android.Manifest
 import android.app.WallpaperManager
@@ -38,8 +38,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.logpaper.R
-import com.example.logpaper.LogWallpaperService
+import com.uprasenjeet.logpaper.R
+import com.uprasenjeet.logpaper.LogWallpaperService
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date

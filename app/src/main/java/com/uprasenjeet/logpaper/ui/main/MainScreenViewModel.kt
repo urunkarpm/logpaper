@@ -1,9 +1,9 @@
-package com.example.logpaper.ui.main
+package com.uprasenjeet.logpaper.ui.main
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.logpaper.data.DataRepository
-import com.example.logpaper.ui.main.MainScreenUiState.Success
+import com.uprasenjeet.logpaper.data.DataRepository
+import com.uprasenjeet.logpaper.ui.main.MainScreenUiState.Success
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch

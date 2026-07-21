@@ -1,4 +1,4 @@
-package com.example.logpaper.data
+package com.uprasenjeet.logpaper.data
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
