@@ -1,5 +1,41 @@
 <resources>
-    <string name="app_name">LogPaper</string>
-    <string name="wallpaper_name">Log Scrolling Wallpaper</string>
-    <string name="wallpaper_description">A futuristic live wallpaper that scrolls system logs in real-time. Supports Matrix green and colorful log level themes.</string>
+    <string name="app_name">HinglishAI Keyboard</string>
+    <string name="keyboard_name">HinglishAI Keyboard</string>
+    <string name="stats_title">Word Statistics</string>
+    <string name="wallpaper_name">LogPaper Wallpaper</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Settings</string>
+    <string name="api_config_title">API Configuration</string>
+    <string name="provider_label">AI Provider</string>
+    <string name="api_key_label">API Key</string>
+    <string name="api_key_hint">Enter your API key</string>
+    <string name="api_url_label">Custom API URL (Optional)</string>
+    <string name="api_url_hint">https://api.openai.com/v1/chat/completions</string>
+    <string name="theme_label">Dark Theme</string>
+    <string name="enable_keyboard">Enable HinglishAI Keyboard</string>
+    <string name="select_keyboard">Select HinglishAI as Input Method</string>
+    <string name="save_settings">Save Settings</string>
+    <string name="view_stats">View Word Statistics</string>
+
+    <!-- AI Providers Array -->
+    <string-array name="ai_providers">
+        <item>OpenAI</item>
+        <item>Gemini</item>
+        <item>Groq</item>
+    </string-array>
+
+    <!-- Keyboard Messages -->
+    <string name="keyboard_enabled">Keyboard enabled successfully</string>
+    <string name="keyboard_disabled">Keyboard disabled</string>
+    <string name="settings_saved">Settings saved successfully</string>
+    <string name="api_key_required">API Key is required for AI features</string>
+    <string name="voice_listening">Listening… Speak in Hindi or Marathi</string>
+    <string name="voice_processing">Processing voice input…</string>
+    <string name="ai_processing">Processing AI request…</string>
+    <string name="ai_error">AI request failed. Using basic suggestions.</string>
+    <string name="network_error">Network error. Please check your connection.</string>
+
+    <!-- Candidate Bar -->
+    <string name="candidate_hint">Suggestions will appear here</string>
 </resources>

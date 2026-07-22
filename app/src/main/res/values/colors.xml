@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Colors Resource File for HinglishAI Keyboard -->
+<resources>
+    <!-- Light Theme Colors -->
+    <color name="keyboard_background_light">#F5F5F5</color>
+    <color name="key_background_light">#FFFFFF</color>
+    <color name="key_pressed_light">#E0E0E0</color>
+    <color name="candidate_background_light">#FFFFFF</color>
+    <color name="text_primary_light">#212121</color>
+    <color name="text_secondary_light">#757575</color>
+    <color name="accent_color_light">#4285F4</color>
+    <color name="divider_color_light">#E0E0E0</color>
+    <color name="settings_background_light">#FAFAFA</color>
+    <color name="popup_background_light">#FFFFFF</color>
+
+    <!-- Dark Theme Colors -->
+    <color name="keyboard_background_dark">#1F1F1F</color>
+    <color name="key_background_dark">#2D2D2D</color>
+    <color name="key_pressed_dark">#3D3D3D</color>
+    <color name="candidate_background_dark">#2D2D2D</color>
+    <color name="text_primary_dark">#FFFFFF</color>
+    <color name="text_secondary_dark">#BDBDBD</color>
+    <color name="accent_color_dark">#8AB4F8</color>
+    <color name="divider_color_dark">#404040</color>
+    <color name="settings_background_dark">#121212</color>
+    <color name="popup_background_dark">#2D2D2D</color>
+
+    <!-- Default (Light Theme) -->
+    <color name="keyboard_background">@color/keyboard_background_light</color>
+    <color name="key_background">@color/key_background_light</color>
+    <color name="key_pressed">@color/key_pressed_light</color>
+    <color name="candidate_background">@color/candidate_background_light</color>
+    <color name="text_primary">@color/text_primary_light</color>
+    <color name="text_secondary">@color/text_secondary_light</color>
+    <color name="accent_color">@color/accent_color_light</color>
+    <color name="divider_color">@color/divider_color_light</color>
+    <color name="settings_background">@color/settings_background_light</color>
+    <color name="popup_background">@color/popup_background_light</color>
+</resources>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Input Method Configuration for HinglishAI Keyboard -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.yourapp.hinglishai.ui.settings.SettingsActivity"
+    android:icon="@drawable/ic_launcher_foreground"
+    android:label="@string/keyboard_name">
+
+    <subtype
+        android:label="English (US)"
+        android:imeSubtypeLocale="en_US"
+        android:imeSubtypeMode="keyboard" />
+
+    <subtype
+        android:label="Hinglish (Hindi)"
+        android:imeSubtypeLocale="hi_IN"
+        android:imeSubtypeMode="keyboard" />
+
+    <subtype
+        android:label="Hinglish (Marathi)"
+        android:imeSubtypeLocale="mr_IN"
+        android:imeSubtypeMode="keyboard" />
+
+</input-method>

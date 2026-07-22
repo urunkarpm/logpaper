@@ -1,5 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
+    <!-- Base Theme for HinglishAI Keyboard -->
+    <style name="Theme.HinglishAI" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/accent_color_light</item>
+        <item name="android:colorPrimaryDark">@color/accent_color_light</item>
+        <item name="android:colorAccent">@color/accent_color_light</item>
+        <item name="android:windowBackground">@color/settings_background_light</item>
+    </style>
+
+    <!-- Dark Theme for HinglishAI Keyboard -->
+    <style name="Theme.HinglishAI.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">@color/accent_color_dark</item>
+        <item name="android:colorPrimaryDark">@color/accent_color_dark</item>
+        <item name="android:colorAccent">@color/accent_color_dark</item>
+        <item name="android:windowBackground">@color/settings_background_dark</item>
+    </style>
+
+    <!-- Legacy Theme (for compatibility) -->
     <style name="Theme.LogPaper" parent="android:Theme.Material.Light.NoActionBar" />
 </resources>
