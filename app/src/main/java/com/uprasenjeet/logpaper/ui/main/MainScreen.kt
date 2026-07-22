@@ -27,6 +27,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -138,6 +142,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
         Color(0xFFE2E2E8)
     }
     val buttonBg = if (isMatrix) Color(0xFF152A15) else Color(0xFF263A4D)
+    val surfaceBorder = accentColor.copy(alpha = 0.24f)
 
     Scaffold(
         topBar = {
@@ -187,22 +192,40 @@ fun MainScreen(modifier: Modifier = Modifier) {
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     if (tab == "home") {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "LIVE WALLPAPER CONTROL",
+                                fontFamily = ActualMonospace,
+                                fontWeight = FontWeight.Bold,
+                                color = accentColor,
+                                fontSize = 12.sp,
+                                letterSpacing = 0.8.sp
+                            )
+                            Text(
+                                text = "Choose a visual style, then preview the log stream before applying it.",
+                                fontFamily = FontFamily.SansSerif,
+                                color = textColor.copy(alpha = 0.72f),
+                                fontSize = 14.sp,
+                                lineHeight = 20.sp
+                            )
+                        }
+
                         // 1. Wallpaper Activation Status Card
                         Card(
                             colors = CardDefaults.cardColors(containerColor = cardBg),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, accentColor.copy(alpha = 0.3f), RoundedCornerShape(12.dp)),
-                            shape = RoundedCornerShape(12.dp)
+                                .border(1.dp, surfaceBorder, RoundedCornerShape(16.dp)),
+                            shape = RoundedCornerShape(16.dp)
                         ) {
                             Column(
-                                modifier = Modifier.padding(16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(18.dp),
+                                horizontalAlignment = Alignment.Start,
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
+                                    horizontalArrangement = Arrangement.Start,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     PulsingIndicator(isActive = isWallpaperActive, activeColor = accentColor)
@@ -215,6 +238,14 @@ fun MainScreen(modifier: Modifier = Modifier) {
                                         fontSize = 14.sp
                                     )
                                 }
+
+                                Text(
+                                    text = if (isWallpaperActive) "Your phone is displaying the current LogPaper configuration." else "Apply LogPaper to see this configuration on your home screen.",
+                                    fontFamily = FontFamily.SansSerif,
+                                    color = textColor.copy(alpha = 0.70f),
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp
+                                )
 
                                 Button(
                                     onClick = {
@@ -234,7 +265,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .border(1.dp, accentColor, RoundedCornerShape(8.dp)),
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = RoundedCornerShape(10.dp)
                                 ) {
                                     Text(
                                         text = if (isWallpaperActive) "CONFIGURE LIVE WALLPAPER" else "SET AS LIVE WALLPAPER",
@@ -249,7 +280,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
 
                         // 2. Theme Selection Cards
                         Text(
-                            text = "> CHOOSE THEME STYLE",
+                            text = "VISUAL STYLE",
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
                             color = accentColor,
@@ -290,7 +321,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                         // 3. Matrix Accent Colors Selection (Only visible when Matrix is selected)
                         if (isMatrix) {
                             Text(
-                                text = "> MATRIX ACCENT COLOR",
+                            text = "ACCENT COLOR",
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
                                 color = accentColor,
@@ -321,11 +352,8 @@ fun MainScreen(modifier: Modifier = Modifier) {
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        // 6. Live Preview Terminal Card
                         Text(
-                            text = "> REAL-TIME PREVIEW WINDOW",
+                            text = "LIVE PREVIEW",
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
                             color = accentColor,
@@ -350,15 +378,15 @@ fun MainScreen(modifier: Modifier = Modifier) {
                             colors = CardDefaults.cardColors(containerColor = cardBg),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, accentColor.copy(alpha = 0.2f), RoundedCornerShape(12.dp)),
-                            shape = RoundedCornerShape(12.dp)
+                                .border(1.dp, surfaceBorder, RoundedCornerShape(16.dp)),
+                            shape = RoundedCornerShape(16.dp)
                         ) {
                             Column(
-                                modifier = Modifier.padding(16.dp),
+                                modifier = Modifier.padding(18.dp),
                                 verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
                                 Text(
-                                    text = "SETTINGS PARAMETERS",
+                                    text = "APPEARANCE & MOTION",
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
                                     color = accentColor,
@@ -368,7 +396,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                                 // Text Size Slider
                                 Column {
                                     Text(
-                                        text = "TEXT SIZE: ${textSize.toInt()} sp",
+                                        text = "Text size  •  ${textSize.toInt()} sp",
                                         fontFamily = FontFamily.Monospace,
                                         color = textColor,
                                         fontSize = 12.sp
@@ -391,7 +419,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                                 // Scroll Speed Slider
                                 Column {
                                     Text(
-                                        text = "SCROLL SPEED: ${String.format("%.1fx", scrollSpeed)}",
+                                        text = "Scroll speed  •  ${String.format("%.1fx", scrollSpeed)}",
                                         fontFamily = FontFamily.Monospace,
                                         color = textColor,
                                         fontSize = 12.sp
@@ -421,13 +449,13 @@ fun MainScreen(modifier: Modifier = Modifier) {
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "MATRIX DIGITAL RAIN",
+                                            text = "Matrix digital rain",
                                             fontFamily = FontFamily.Monospace,
                                             color = if (isMatrix) textColor else textColor.copy(alpha = 0.4f),
                                             fontSize = 13.sp
                                         )
                                         Text(
-                                            text = "Falling digital rain in background",
+                                            text = if (isMatrix) "Add falling characters behind the log stream" else "Available when Matrix Digital is selected",
                                             fontFamily = FontFamily.Monospace,
                                             color = Color.Gray,
                                             fontSize = 10.sp
@@ -455,7 +483,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "SHOW TIMESTAMP",
+                                            text = "Show timestamps",
                                             fontFamily = FontFamily.Monospace,
                                             color = textColor,
                                             fontSize = 13.sp
@@ -490,7 +518,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "BATTERY OPTIMIZATION",
+                                            text = "Battery optimization",
                                             fontFamily = FontFamily.Monospace,
                                             color = textColor,
                                             fontSize = 13.sp
@@ -522,15 +550,15 @@ fun MainScreen(modifier: Modifier = Modifier) {
                             colors = CardDefaults.cardColors(containerColor = cardBg),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, accentColor.copy(alpha = 0.2f), RoundedCornerShape(12.dp)),
-                            shape = RoundedCornerShape(12.dp)
+                                .border(1.dp, surfaceBorder, RoundedCornerShape(16.dp)),
+                            shape = RoundedCornerShape(16.dp)
                         ) {
                             Column(
-                                modifier = Modifier.padding(16.dp),
+                                modifier = Modifier.padding(18.dp),
                                 verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
                                 Text(
-                                    text = "LOG FILTERING & HIGHLIGHTS",
+                                    text = "FILTER THE STREAM",
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
                                     color = accentColor,
@@ -540,7 +568,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                                 // Severity Filter Level Chips
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(
-                                        text = "MINIMUM LOG SEVERITY LEVEL:",
+                                        text = "Show this level and above",
                                         fontFamily = FontFamily.Monospace,
                                         color = textColor,
                                         fontSize = 12.sp
@@ -589,7 +617,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                                 // Exclude/Include Tags Filter Field
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(
-                                        text = "FILTER TAGS (COMMA SEPARATED):",
+                                        text = "Filter by tag",
                                         fontFamily = FontFamily.Monospace,
                                         color = textColor,
                                         fontSize = 12.sp
@@ -617,12 +645,18 @@ fun MainScreen(modifier: Modifier = Modifier) {
                                             focusedLabelColor = accentColor
                                         )
                                     )
+                                    Text(
+                                        text = "Separate tags with commas. Start a tag with - to hide it.",
+                                        fontFamily = FontFamily.SansSerif,
+                                        color = textColor.copy(alpha = 0.58f),
+                                        fontSize = 11.sp
+                                    )
                                 }
 
                                 // Keyword Highlight Field
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(
-                                        text = "HIGHLIGHT KEYWORD IN LOGS:",
+                                        text = "Highlight text",
                                         fontFamily = FontFamily.Monospace,
                                         color = textColor,
                                         fontSize = 12.sp
@@ -662,12 +696,12 @@ fun MainScreen(modifier: Modifier = Modifier) {
                                 .border(
                                     width = 1.dp,
                                     color = if (isPermissionGranted) Color(0xFF00C853).copy(alpha = 0.4f) else Color(0xFFFFAB00).copy(alpha = 0.4f),
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = RoundedCornerShape(16.dp)
                                 ),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(16.dp)
                         ) {
                             Column(
-                                modifier = Modifier.padding(16.dp),
+                                modifier = Modifier.padding(18.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -680,7 +714,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
-                                        text = if (isPermissionGranted) "SYSTEM LOG READ PERMISSION: GRANTED" else "READ SYSTEM LOGS: FALLBACK SIMULATION",
+                                        text = if (isPermissionGranted) "System logs connected" else "Using a simulated log stream",
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isPermissionGranted) Color(0xFF00C853) else Color(0xFFFFAB00),
@@ -690,7 +724,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
 
                                 if (!isPermissionGranted) {
                                     Text(
-                                        text = "To stream real, system-wide logs, you must grant the READ_LOGS permission via ADB. Otherwise, simulated log flows are shown.",
+                                        text = "Connect real device logs by granting READ_LOGS from a computer. Until then, the wallpaper uses a realistic simulated stream.",
                                         fontFamily = FontFamily.Monospace,
                                         color = textColor.copy(alpha = 0.8f),
                                         fontSize = 11.sp
@@ -725,7 +759,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                     ) {
                                         Text(
-                                            text = "COPY ADB COMMAND",
+                                            text = "COPY COMMAND",
                                             fontFamily = FontFamily.Monospace,
                                             color = Color(0xFFFFAB00),
                                             fontSize = 11.sp
@@ -750,7 +784,9 @@ fun MainScreen(modifier: Modifier = Modifier) {
                 modifier = Modifier
                     .padding(bottom = 24.dp)
                     .align(Alignment.BottomCenter)
-                    .width(280.dp)
+                    .widthIn(max = 320.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
                     .height(56.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.7f)) // Glass base
@@ -787,6 +823,10 @@ fun MainScreen(modifier: Modifier = Modifier) {
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .semantics {
+                                role = Role.Tab
+                                contentDescription = "Home"
+                            }
                             .clickable { currentTab = "home" },
                         contentAlignment = Alignment.Center
                     ) {
@@ -803,6 +843,10 @@ fun MainScreen(modifier: Modifier = Modifier) {
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .semantics {
+                                role = Role.Tab
+                                contentDescription = "Settings"
+                            }
                             .clickable { currentTab = "settings" },
                         contentAlignment = Alignment.Center
                     ) {
@@ -955,8 +999,11 @@ fun PreviewTerminal(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(500.dp)
-            .padding(horizontal = 4.dp, vertical = 8.dp)
+            .height(440.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(terminalBg)
+            .border(1.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+            .padding(14.dp)
     ) {
         if (isMatrix && isMatrixRainEnabled) {
             PreviewMatrixRainOverlay(matrixTextColor)

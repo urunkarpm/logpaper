@@ -1,8 +1,21 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
 }
+
+val releaseProperties = Properties().apply {
+    val propertiesFile = rootProject.file("keystore.properties")
+    if (propertiesFile.exists()) {
+        propertiesFile.inputStream().use(::load)
+    }
+}
+val releaseStoreFile = releaseProperties.getProperty("LOGPAPER_STORE_FILE")
+val releaseStorePassword = releaseProperties.getProperty("LOGPAPER_STORE_PASSWORD")
+val releaseKeyAlias = releaseProperties.getProperty("LOGPAPER_KEY_ALIAS")
+val releaseKeyPassword = releaseProperties.getProperty("LOGPAPER_KEY_PASSWORD")
 
 android {
     namespace = "com.uprasenjeet.logpaper"
@@ -17,10 +30,12 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("../logpaper.jks")
-            storePassword = "logpaper123"
-            keyAlias = "logpaper"
-            keyPassword = "logpaper123"
+            if (releaseStoreFile != null) {
+                storeFile = rootProject.file(releaseStoreFile)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
@@ -28,9 +43,6 @@ android {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("release")
-        }
-        debug {
             signingConfig = signingConfigs.getByName("release")
         }
     }

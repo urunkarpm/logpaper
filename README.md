@@ -34,10 +34,17 @@ LogPaper is a highly customisable Android Live Wallpaper that transforms your de
 
 ## Development
 
-To build the signed APK locally:
-1. Ensure `gradlew` has executable permissions.
-2. Run the build command:
-   ```bash
-   ./gradlew assembleRelease
-   ```
-3. The signed production APK will be generated at `app/build/outputs/apk/release/app-release.apk`.
+### Release signing
+
+Release credentials are kept outside version control. Copy `keystore.properties.example` to
+`keystore.properties`, then set the keystore path, alias, and passwords. Keep both the keystore
+and this properties file private and backed up securely.
+
+To build the Play Store upload artifact:
+
+```bash
+./gradlew bundleRelease
+```
+
+The signed Android App Bundle is generated at
+`app/build/outputs/bundle/release/app-release.aab`.
