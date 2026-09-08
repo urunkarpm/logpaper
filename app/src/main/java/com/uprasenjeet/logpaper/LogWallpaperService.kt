@@ -9,6 +9,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
@@ -22,6 +23,8 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceHolder
+import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.random.Random
 
@@ -62,6 +65,8 @@ class LogWallpaperService : WallpaperService() {
         private var scrollSpeedMultiplier = 1.0f
         private var isMatrixRainEnabled = true
         private var showTimestamp = true
+        private var isCrtEnabled = false
+        private var customFontUri = ""
 
         // Cached preference filters
         private var filterLvlChar = 'V'
@@ -305,6 +310,37 @@ class LogWallpaperService : WallpaperService() {
             scrollSpeedMultiplier = prefs.getFloat("key_scroll_speed", 1.0f)
             isMatrixRainEnabled = prefs.getBoolean("key_matrix_rain", true)
             showTimestamp = prefs.getBoolean("key_show_timestamp", true)
+            isCrtEnabled = prefs.getBoolean("key_crt_scanlines", false)
+            customFontUri = prefs.getString("key_custom_font_uri", "") ?: ""
+
+            // Custom font loading via SAF URI
+            if (customFontUri.isNotEmpty()) {
+                try {
+                    val uri = Uri.parse(customFontUri)
+                    val inputStream = contentResolver.openInputStream(uri)
+                    if (inputStream != null) {
+                        val tempFile = File(cacheDir, "custom_font.ttf")
+                        inputStream.use { input ->
+                            FileOutputStream(tempFile).use { output ->
+                                input.copyTo(output)
+                            }
+                        }
+                        val customTypeface = Typeface.createFromFile(tempFile)
+                        textPaint.typeface = customTypeface
+                        rainPaint.typeface = customTypeface
+                    } else {
+                        textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+                        rainPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+                    }
+                } catch (e: Exception) {
+                    Log.e("LogWallpaperService", "Failed to load custom font from $customFontUri", e)
+                    textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+                    rainPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+                }
+            } else {
+                textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+                rainPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+            }
 
             // Cache filters to avoid prefs lookup on each log entry
             val filterLvlStr = prefs.getString("key_filter_level", "V") ?: "V"
@@ -661,6 +697,9 @@ class LogWallpaperService : WallpaperService() {
                         }
                         canvas.drawText("[PAUSED - DOUBLE TAP TO RESUME]", charWidth, lineHeight * 1.5f, bannerPaint)
                     }
+
+                    // 5. Draw CRT scanlines overlay
+                    drawCrtOverlay(canvas)
                 }
             } catch (e: Exception) {
                 Log.e("LogWallpaperService", "Error drawing wallpaper frame", e)
@@ -672,6 +711,19 @@ class LogWallpaperService : WallpaperService() {
                         // ignore
                     }
                 }
+            }
+        }
+
+        private fun drawCrtOverlay(canvas: Canvas) {
+            if (!isCrtEnabled || screenWidth <= 0 || screenHeight <= 0) return
+            val scanlinePaint = Paint().apply {
+                color = Color.argb(35, 0, 0, 0)
+                strokeWidth = 2f
+            }
+            var y = 0f
+            while (y < screenHeight) {
+                canvas.drawLine(0f, y, screenWidth.toFloat(), y, scanlinePaint)
+                y += 4f
             }
         }
 

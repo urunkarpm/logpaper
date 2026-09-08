@@ -8,6 +8,8 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
@@ -56,8 +58,8 @@ val GoogleSans = ComposeFontFamily(
 val ActualMonospace = ComposeFontFamily.Monospace
 
 object FontFamily {
-    val Monospace = GoogleSans
-    val SansSerif = ComposeFontFamily.SansSerif
+    val Monospace = ActualMonospace
+    val SansSerif = GoogleSans
     val Default = ComposeFontFamily.Default
 }
 
@@ -82,6 +84,8 @@ fun MainScreen(modifier: Modifier = Modifier) {
     var scrollSpeed by remember { mutableStateOf(prefs.getFloat("key_scroll_speed", 1.0f)) }
     var isMatrixRainEnabled by remember { mutableStateOf(prefs.getBoolean("key_matrix_rain", true)) }
     var showTimestamp by remember { mutableStateOf(prefs.getBoolean("key_show_timestamp", true)) }
+    var isCrtEnabled by remember { mutableStateOf(prefs.getBoolean("key_crt_scanlines", false)) }
+    var customFontUri by remember { mutableStateOf(prefs.getString("key_custom_font_uri", "") ?: "") }
 
     // Navigation Tab
     var currentTab by remember { mutableStateOf("home") }
@@ -114,6 +118,21 @@ fun MainScreen(modifier: Modifier = Modifier) {
             is Boolean -> editor.putBoolean(key, value)
         }
         editor.apply()
+    }
+
+    val fontPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let {
+            try {
+                context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (e: Exception) {
+                // ignore if permission unsupported
+            }
+            customFontUri = it.toString()
+            savePref("key_custom_font_uri", it.toString())
+            Toast.makeText(context, "Custom font updated!", Toast.LENGTH_SHORT).show()
+        }
     }
 
     // Design aesthetics variables based on theme
@@ -419,7 +438,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                                 // Scroll Speed Slider
                                 Column {
                                     Text(
-                                        text = "Scroll speed  •  ${String.format("%.1fx", scrollSpeed)}",
+                                        text = "Scroll speed  •  ${String.format(Locale.US, "%.1fx", scrollSpeed)}",
                                         fontFamily = FontFamily.Monospace,
                                         color = textColor,
                                         fontSize = 12.sp
@@ -541,6 +560,115 @@ fun MainScreen(modifier: Modifier = Modifier) {
                                             checkedTrackColor = accentColor.copy(alpha = 0.5f)
                                         )
                                     )
+                                }
+
+                                HorizontalDivider(color = accentColor.copy(alpha = 0.2f))
+
+                                // CRT scanlines toggle
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "CRT scanlines",
+                                            fontFamily = FontFamily.Monospace,
+                                            color = textColor,
+                                            fontSize = 13.sp
+                                        )
+                                        Text(
+                                            text = "Simulates retro cathode ray tube monitor scanlines",
+                                            fontFamily = FontFamily.Monospace,
+                                            color = Color.Gray,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                    Switch(
+                                        checked = isCrtEnabled,
+                                        onCheckedChange = {
+                                            isCrtEnabled = it
+                                            savePref("key_crt_scanlines", it)
+                                        },
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = accentColor,
+                                            checkedTrackColor = accentColor.copy(alpha = 0.5f)
+                                        )
+                                    )
+                                }
+
+                                HorizontalDivider(color = accentColor.copy(alpha = 0.2f))
+
+                                // Custom Monospace Font Selector
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = "Custom font typography",
+                                        fontFamily = FontFamily.Monospace,
+                                        color = textColor,
+                                        fontSize = 13.sp
+                                    )
+                                    Text(
+                                        text = "Load custom .ttf or .otf monospace fonts via Storage Access Framework",
+                                        fontFamily = FontFamily.SansSerif,
+                                        color = textColor.copy(alpha = 0.65f),
+                                        fontSize = 11.sp
+                                    )
+
+                                    Button(
+                                        onClick = {
+                                            fontPickerLauncher.launch(arrayOf("font/*", "application/octet-stream", "*/*"))
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = buttonBg),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .border(1.dp, accentColor.copy(alpha = 0.6f), RoundedCornerShape(8.dp)),
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "CHOOSE CUSTOM FONT (.TTF/.OTF)",
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold,
+                                            color = accentColor,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+
+                                    if (customFontUri.isNotEmpty()) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Active: Custom font loaded",
+                                                fontFamily = FontFamily.Monospace,
+                                                color = accentColor,
+                                                fontSize = 11.sp,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            TextButton(
+                                                onClick = {
+                                                    customFontUri = ""
+                                                    savePref("key_custom_font_uri", "")
+                                                    Toast.makeText(context, "Reset to default font", Toast.LENGTH_SHORT).show()
+                                                }
+                                            ) {
+                                                Text(
+                                                    text = "RESET TO DEFAULT",
+                                                    fontFamily = FontFamily.Monospace,
+                                                    color = Color(0xFFFF5252),
+                                                    fontSize = 11.sp
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Text(
+                                            text = "Active: Default Monospace",
+                                            fontFamily = FontFamily.Monospace,
+                                            color = Color.Gray,
+                                            fontSize = 11.sp
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -882,6 +1010,10 @@ fun MatrixColorDot(
                 color = if (isSelected) color else Color.Gray.copy(alpha = 0.4f),
                 shape = CircleShape
             )
+            .semantics {
+                role = Role.RadioButton
+                contentDescription = "$colorName color selection${if (isSelected) ", selected" else ""}"
+            }
             .clickable { onClick() }
             .padding(10.dp),
         contentAlignment = Alignment.Center
