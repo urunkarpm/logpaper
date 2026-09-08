@@ -67,6 +67,7 @@ class LogWallpaperService : WallpaperService() {
         private var showTimestamp = true
         private var isCrtEnabled = false
         private var customFontUri = ""
+        private var isHapticsEnabled = true
 
         // Cached preference filters
         private var filterLvlChar = 'V'
@@ -312,6 +313,7 @@ class LogWallpaperService : WallpaperService() {
             showTimestamp = prefs.getBoolean("key_show_timestamp", true)
             isCrtEnabled = prefs.getBoolean("key_crt_scanlines", false)
             customFontUri = prefs.getString("key_custom_font_uri", "") ?: ""
+            isHapticsEnabled = prefs.getBoolean("key_haptics_enabled", true)
 
             // Custom font loading via SAF URI
             if (customFontUri.isNotEmpty()) {
@@ -479,6 +481,32 @@ class LogWallpaperService : WallpaperService() {
             currentScrollY = targetScrollY
         }
 
+        private fun triggerHapticAlert(level: Char) {
+            if (!isVisible || !isHapticsEnabled) return
+            if (level != 'E' && level != 'F' && level != 'W') return
+            try {
+                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as android.os.VibratorManager
+                    vm.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+                }
+                if (vibrator.hasVibrator()) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        val amplitude = if (level == 'F' || level == 'E') android.os.VibrationEffect.DEFAULT_AMPLITUDE else 100
+                        val duration = if (level == 'F') 60L else 35L
+                        vibrator.vibrate(android.os.VibrationEffect.createOneShot(duration, amplitude))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        vibrator.vibrate(35)
+                    }
+                }
+            } catch (e: Exception) {
+                // Ignore hardware or permission errors
+            }
+        }
+
         private fun appendLogToDisplay(logLine: LogLine) {
             logsHistory.add(logLine)
             if (logsHistory.size > 500) {
@@ -486,6 +514,7 @@ class LogWallpaperService : WallpaperService() {
             }
 
             if (passesFilter(logLine)) {
+                triggerHapticAlert(logLine.level)
                 val wrapped = wrapLog(logLine)
                 displayLines.addAll(wrapped)
 

@@ -86,6 +86,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
     var showTimestamp by remember { mutableStateOf(prefs.getBoolean("key_show_timestamp", true)) }
     var isCrtEnabled by remember { mutableStateOf(prefs.getBoolean("key_crt_scanlines", false)) }
     var customFontUri by remember { mutableStateOf(prefs.getString("key_custom_font_uri", "") ?: "") }
+    var isHapticsEnabled by remember { mutableStateOf(prefs.getBoolean("key_haptics_enabled", true)) }
 
     // Navigation Tab
     var currentTab by remember { mutableStateOf("home") }
@@ -589,6 +590,41 @@ fun MainScreen(modifier: Modifier = Modifier) {
                                         onCheckedChange = {
                                             isCrtEnabled = it
                                             savePref("key_crt_scanlines", it)
+                                        },
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = accentColor,
+                                            checkedTrackColor = accentColor.copy(alpha = 0.5f)
+                                        )
+                                    )
+                                }
+
+                                HorizontalDivider(color = accentColor.copy(alpha = 0.2f))
+
+                                // Haptic crash vibration toggle
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Haptic crash vibration",
+                                            fontFamily = FontFamily.Monospace,
+                                            color = textColor,
+                                            fontSize = 13.sp
+                                        )
+                                        Text(
+                                            text = "Triggers subtle vibration pulse when Warning, Error, or Fatal log occurs",
+                                            fontFamily = FontFamily.Monospace,
+                                            color = Color.Gray,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                    Switch(
+                                        checked = isHapticsEnabled,
+                                        onCheckedChange = {
+                                            isHapticsEnabled = it
+                                            savePref("key_haptics_enabled", it)
                                         },
                                         colors = SwitchDefaults.colors(
                                             checkedThumbColor = accentColor,
