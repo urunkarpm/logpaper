@@ -6,6 +6,7 @@ import android.util.Log
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 
 data class LogLine(
@@ -20,6 +21,7 @@ data class LogLine(
 }
 
 class LogStreamer(private val context: Context) {
+    val analyticsTracker = com.uprasenjeet.logpaper.data.ErrorAnalyticsTracker()
     private var logcatProcess: Process? = null
     private var logcatThread: Thread? = null
     private var simulationThread: Thread? = null
@@ -27,9 +29,11 @@ class LogStreamer(private val context: Context) {
 
     // Raw log lines history (thread-safe)
     private val rawLogs = ConcurrentLinkedQueue<LogLine>()
+    private val rawLogsSize = AtomicInteger(0)
     private val maxRawLogs = 500
 
     // Callback when a new log line is added
+    @Volatile
     var onLogAdded: ((LogLine) -> Unit)? = null
 
     private val random = Random(System.currentTimeMillis())
@@ -192,9 +196,12 @@ class LogStreamer(private val context: Context) {
     }
 
     private fun addLog(log: LogLine) {
+        analyticsTracker.track(log.level)
         rawLogs.add(log)
-        while (rawLogs.size > maxRawLogs) {
-            rawLogs.poll()
+        if (rawLogsSize.incrementAndGet() > maxRawLogs) {
+            if (rawLogs.poll() != null) {
+                rawLogsSize.decrementAndGet()
+            }
         }
         onLogAdded?.invoke(log)
     }
