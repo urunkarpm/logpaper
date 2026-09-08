@@ -18,6 +18,8 @@ import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
 import android.util.Log
 import android.view.Choreographer
+import android.view.GestureDetector
+import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceHolder
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -45,6 +47,8 @@ class LogWallpaperService : WallpaperService() {
         private val handler = Handler(Looper.getMainLooper())
         private var isVisible = false
         private var lastTime = SystemClock.uptimeMillis()
+        private var isPaused = false
+        private lateinit var gestureDetector: GestureDetector
 
         // Shared preferences for customization
         private lateinit var prefs: SharedPreferences
@@ -160,6 +164,31 @@ class LogWallpaperService : WallpaperService() {
 
         override fun onCreate(surfaceHolder: SurfaceHolder) {
             super.onCreate(surfaceHolder)
+            setTouchEventsEnabled(true)
+
+            gestureDetector = GestureDetector(this@LogWallpaperService, object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDoubleTap(e: MotionEvent): Boolean {
+                    isPaused = !isPaused
+                    if (!isPaused) {
+                        val bottomMargin = lineHeight * 2
+                        val totalHeight = displayLines.size * lineHeight
+                        targetScrollY = maxOf(0f, totalHeight - screenHeight + bottomMargin)
+                    } else {
+                        targetScrollY = currentScrollY
+                    }
+                    startAnimationIfNeeded()
+                    return true
+                }
+
+                override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+                    val maxScroll = maxOf(0f, displayLines.size * lineHeight - screenHeight)
+                    targetScrollY = (targetScrollY + distanceY).coerceIn(0f, maxScroll)
+                    currentScrollY = targetScrollY
+                    isPaused = true
+                    startAnimationIfNeeded()
+                    return true
+                }
+            })
             
             // Set up preferences
             prefs = this@LogWallpaperService.getSharedPreferences("${this@LogWallpaperService.packageName}_preferences", Context.MODE_PRIVATE)
@@ -182,6 +211,11 @@ class LogWallpaperService : WallpaperService() {
             }
             val stickyBattery = this@LogWallpaperService.registerReceiver(powerReceiver, filter)
             updateBatteryStatus(stickyBattery)
+        }
+
+        override fun onTouchEvent(event: MotionEvent) {
+            super.onTouchEvent(event)
+            gestureDetector.onTouchEvent(event)
         }
 
         override fun onDestroy() {
@@ -423,14 +457,16 @@ class LogWallpaperService : WallpaperService() {
                     displayLines.removeAt(0)
                 }
 
-                val bottomMargin = lineHeight * 2
-                val totalHeight = displayLines.size * lineHeight
-                targetScrollY = maxOf(0f, totalHeight - screenHeight + bottomMargin)
+                if (!isPaused) {
+                    val bottomMargin = lineHeight * 2
+                    val totalHeight = displayLines.size * lineHeight
+                    targetScrollY = maxOf(0f, totalHeight - screenHeight + bottomMargin)
 
-                if (isVisible) {
-                    startAnimationIfNeeded()
-                } else {
-                    currentScrollY = targetScrollY
+                    if (isVisible) {
+                        startAnimationIfNeeded()
+                    } else {
+                        currentScrollY = targetScrollY
+                    }
                 }
             }
         }
@@ -539,7 +575,7 @@ class LogWallpaperService : WallpaperService() {
 
             // Continuous scroll catch-up physics
             val lag = targetScrollY - currentScrollY
-            val isScrolling = lag > 0.1f
+            val isScrolling = !isPaused && lag > 0.1f
             if (isScrolling) {
                 // Keep a steady visual pace even if a massive burst of logs arrives.
                 // Cap at 15 lines per second (scaled by user preference).
@@ -554,7 +590,7 @@ class LogWallpaperService : WallpaperService() {
                 if (currentScrollY > targetScrollY) {
                     currentScrollY = targetScrollY
                 }
-            } else {
+            } else if (!isPaused) {
                 currentScrollY = targetScrollY
             }
 
@@ -609,6 +645,21 @@ class LogWallpaperService : WallpaperService() {
                     // 3. Draw logs
                     if (lineHeight > 0f) {
                         drawLogs(canvas)
+                    }
+
+                    // 4. Draw paused status banner
+                    if (isPaused) {
+                        val bannerBgPaint = Paint().apply {
+                            color = Color.argb(200, 0, 0, 0)
+                        }
+                        canvas.drawRect(0f, 0f, screenWidth.toFloat(), lineHeight * 2.2f, bannerBgPaint)
+
+                        val bannerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            color = Color.rgb(255, 170, 0)
+                            textSize = textPaint.textSize * 1.1f
+                            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                        }
+                        canvas.drawText("[PAUSED - DOUBLE TAP TO RESUME]", charWidth, lineHeight * 1.5f, bannerPaint)
                     }
                 }
             } catch (e: Exception) {
