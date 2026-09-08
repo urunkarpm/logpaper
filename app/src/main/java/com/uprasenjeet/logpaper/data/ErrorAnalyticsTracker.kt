@@ -2,12 +2,12 @@ package com.uprasenjeet.logpaper.data
 
 import java.util.concurrent.ConcurrentLinkedQueue
 
-class ErrorAnalyticsTracker {
+class ErrorAnalyticsTracker(private val timeProvider: () -> Long = System::currentTimeMillis) {
     private val timestampsE = ConcurrentLinkedQueue<Long>()
     private val timestampsW = ConcurrentLinkedQueue<Long>()
 
     fun track(level: Char) {
-        val now = System.currentTimeMillis()
+        val now = timeProvider()
         when (level) {
             'E', 'F' -> timestampsE.add(now)
             'W' -> timestampsW.add(now)
@@ -26,12 +26,12 @@ class ErrorAnalyticsTracker {
     }
 
     fun getErrorsPerMinute(): Int {
-        cleanOld(System.currentTimeMillis())
+        cleanOld(timeProvider())
         return timestampsE.size
     }
 
     fun getWarningsPerMinute(): Int {
-        cleanOld(System.currentTimeMillis())
+        cleanOld(timeProvider())
         return timestampsW.size
     }
 }

@@ -87,7 +87,7 @@ class LogWallpaperService : WallpaperService() {
         private var colorTrail = Color.rgb(0, 180, 0)        // Digital rain trail
         private var colorHighlight = Color.rgb(210, 255, 210)  // Highlight / Head color
 
-        // Graphical paints
+        // Reusable Paints
         private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
         }
@@ -96,6 +96,41 @@ class LogWallpaperService : WallpaperService() {
         }
         private val rainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+        }
+        private val scanlinePaint = Paint().apply {
+            color = Color.argb(35, 0, 0, 0)
+            strokeWidth = 2f
+        }
+        private val bannerBgPaint = Paint().apply {
+            color = Color.argb(200, 15, 15, 15)
+        }
+        private val bannerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(255, 170, 0)
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        }
+
+        // Cached Vibrator service
+        private var cachedVibrator: android.os.Vibrator? = null
+
+        // Font Caching State
+        private var lastLoadedFontUri: String? = null
+
+        // Auto-Resume Timer (10 seconds)
+        private val autoResumeRunnable = Runnable {
+            if (isPaused) {
+                isPaused = false
+                val bottomMargin = lineHeight * 2
+                val totalHeight = displayLines.size * lineHeight
+                targetScrollY = maxOf(0f, totalHeight - screenHeight + bottomMargin)
+                startAnimationIfNeeded()
+            }
+        }
+
+        private fun scheduleAutoResume() {
+            handler.removeCallbacks(autoResumeRunnable)
+            if (isPaused) {
+                handler.postDelayed(autoResumeRunnable, 10_000L)
+            }
         }
 
         // Screen dimensions & calculations
@@ -172,15 +207,30 @@ class LogWallpaperService : WallpaperService() {
             super.onCreate(surfaceHolder)
             setTouchEventsEnabled(true)
 
+            // Cache vibrator service
+            cachedVibrator = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val vm = this@LogWallpaperService.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager
+                    vm?.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    this@LogWallpaperService.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+                }
+            } catch (e: Exception) {
+                null
+            }
+
             gestureDetector = GestureDetector(this@LogWallpaperService, object : GestureDetector.SimpleOnGestureListener() {
                 override fun onDoubleTap(e: MotionEvent): Boolean {
                     isPaused = !isPaused
                     if (!isPaused) {
+                        handler.removeCallbacks(autoResumeRunnable)
                         val bottomMargin = lineHeight * 2
                         val totalHeight = displayLines.size * lineHeight
                         targetScrollY = maxOf(0f, totalHeight - screenHeight + bottomMargin)
                     } else {
                         targetScrollY = currentScrollY
+                        scheduleAutoResume()
                     }
                     startAnimationIfNeeded()
                     return true
@@ -191,6 +241,7 @@ class LogWallpaperService : WallpaperService() {
                     targetScrollY = (targetScrollY + distanceY).coerceIn(0f, maxScroll)
                     currentScrollY = targetScrollY
                     isPaused = true
+                    scheduleAutoResume()
                     startAnimationIfNeeded()
                     return true
                 }
@@ -315,33 +366,53 @@ class LogWallpaperService : WallpaperService() {
             customFontUri = prefs.getString("key_custom_font_uri", "") ?: ""
             isHapticsEnabled = prefs.getBoolean("key_haptics_enabled", true)
 
-            // Custom font loading via SAF URI
-            if (customFontUri.isNotEmpty()) {
-                try {
-                    val uri = Uri.parse(customFontUri)
-                    val inputStream = contentResolver.openInputStream(uri)
-                    if (inputStream != null) {
-                        val tempFile = File(cacheDir, "custom_font.ttf")
-                        inputStream.use { input ->
-                            FileOutputStream(tempFile).use { output ->
-                                input.copyTo(output)
+            // Custom font loading via SAF URI (offloaded to background thread to avoid main-thread I/O)
+            if (customFontUri != lastLoadedFontUri) {
+                lastLoadedFontUri = customFontUri
+                if (customFontUri.isNotEmpty()) {
+                    val fontUriToLoad = customFontUri
+                    Thread {
+                        try {
+                            val uri = Uri.parse(fontUriToLoad)
+                            val inputStream = contentResolver.openInputStream(uri)
+                            if (inputStream != null) {
+                                val tempFile = File(cacheDir, "custom_font.ttf")
+                                inputStream.use { input ->
+                                    FileOutputStream(tempFile).use { output ->
+                                        input.copyTo(output)
+                                    }
+                                }
+                                val customTypeface = Typeface.createFromFile(tempFile)
+                                handler.post {
+                                    textPaint.typeface = customTypeface
+                                    rainPaint.typeface = customTypeface
+                                    bannerPaint.typeface = Typeface.create(customTypeface, Typeface.BOLD)
+                                    recalculateLayout()
+                                }
+                            } else {
+                                handler.post {
+                                    val defaultFont = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+                                    textPaint.typeface = defaultFont
+                                    rainPaint.typeface = defaultFont
+                                    bannerPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+                                }
+                            }
+                        } catch (e: Exception) {
+                            Log.e("LogWallpaperService", "Failed to load custom font asynchronously from $fontUriToLoad", e)
+                            handler.post {
+                                val defaultFont = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+                                textPaint.typeface = defaultFont
+                                rainPaint.typeface = defaultFont
+                                bannerPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
                             }
                         }
-                        val customTypeface = Typeface.createFromFile(tempFile)
-                        textPaint.typeface = customTypeface
-                        rainPaint.typeface = customTypeface
-                    } else {
-                        textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
-                        rainPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
-                    }
-                } catch (e: Exception) {
-                    Log.e("LogWallpaperService", "Failed to load custom font from $customFontUri", e)
-                    textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
-                    rainPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+                    }.start()
+                } else {
+                    val defaultFont = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+                    textPaint.typeface = defaultFont
+                    rainPaint.typeface = defaultFont
+                    bannerPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
                 }
-            } else {
-                textPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
-                rainPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
             }
 
             // Cache filters to avoid prefs lookup on each log entry
@@ -484,14 +555,8 @@ class LogWallpaperService : WallpaperService() {
         private fun triggerHapticAlert(level: Char) {
             if (!isVisible || !isHapticsEnabled) return
             if (level != 'E' && level != 'F' && level != 'W') return
+            val vibrator = cachedVibrator ?: return
             try {
-                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as android.os.VibratorManager
-                    vm.defaultVibrator
-                } else {
-                    @Suppress("DEPRECATION")
-                    getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
-                }
                 if (vibrator.hasVibrator()) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         val amplitude = if (level == 'F' || level == 'E') android.os.VibrationEffect.DEFAULT_AMPLITUDE else 100
@@ -714,16 +779,8 @@ class LogWallpaperService : WallpaperService() {
 
                     // 4. Draw paused status banner
                     if (isPaused) {
-                        val bannerBgPaint = Paint().apply {
-                            color = Color.argb(200, 0, 0, 0)
-                        }
+                        bannerPaint.textSize = textPaint.textSize * 1.1f
                         canvas.drawRect(0f, 0f, screenWidth.toFloat(), lineHeight * 2.2f, bannerBgPaint)
-
-                        val bannerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                            color = Color.rgb(255, 170, 0)
-                            textSize = textPaint.textSize * 1.1f
-                            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-                        }
                         canvas.drawText("[PAUSED - DOUBLE TAP TO RESUME]", charWidth, lineHeight * 1.5f, bannerPaint)
                     }
 
@@ -745,10 +802,6 @@ class LogWallpaperService : WallpaperService() {
 
         private fun drawCrtOverlay(canvas: Canvas) {
             if (!isCrtEnabled || screenWidth <= 0 || screenHeight <= 0) return
-            val scanlinePaint = Paint().apply {
-                color = Color.argb(35, 0, 0, 0)
-                strokeWidth = 2f
-            }
             var y = 0f
             while (y < screenHeight) {
                 canvas.drawLine(0f, y, screenWidth.toFloat(), y, scanlinePaint)
