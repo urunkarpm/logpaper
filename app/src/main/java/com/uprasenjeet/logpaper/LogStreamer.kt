@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
-import com.uprasenjeet.logpaper.data.ErrorAnalyticsTracker
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import kotlin.random.Random
@@ -27,7 +26,6 @@ class LogStreamer(
         context.checkSelfPermission(Manifest.permission.READ_LOGS) == PackageManager.PERMISSION_GRANTED
     }
 ) {
-    val analyticsTracker = ErrorAnalyticsTracker()
     private var logcatProcess: Process? = null
     private var logcatThread: Thread? = null
     private var simulationThread: Thread? = null
@@ -136,7 +134,6 @@ class LogStreamer(
     }
 
     private fun addLog(log: LogLine) {
-        analyticsTracker.track(log.level)
         enqueueRawLog(log)
         onLogAdded?.invoke(log)
     }

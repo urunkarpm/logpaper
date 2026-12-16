@@ -27,8 +27,6 @@ import android.service.wallpaper.WallpaperService
 import android.util.Log
 import android.util.TypedValue
 import android.view.Choreographer
-import android.view.GestureDetector
-import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceHolder
 import androidx.core.content.edit
@@ -74,9 +72,7 @@ class LogWallpaperService : WallpaperService() {
         private var cachedTimeStr = ""
 
         private var isVisible = false
-        private var lastUpdateTimeNanos = 0L
-        private var isPaused = false
-        private lateinit var gestureDetector: GestureDetector
+        private var lastUpdateTimeNanos = -1L
 
         // Shared preferences for customization
         private lateinit var prefs: SharedPreferences
@@ -124,17 +120,6 @@ class LogWallpaperService : WallpaperService() {
         }
         private val scanlinePaint = Paint()
         private var crtBitmap: Bitmap? = null
-        private val bannerBgPaint = Paint().apply {
-            color = Color.argb(200, 15, 15, 15)
-        }
-        private val bannerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(255, 170, 0)
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-        }
-
-        // Cached paused banner text (refreshed at most once per second)
-        private var cachedPausedBanner = "[PAUSED - DOUBLE TAP TO RESUME]"
-        private var lastBannerUpdateMs = 0L
 
         // Cached Vibrator service & haptic rate limiting
         private var cachedVibrator: Vibrator? = null
@@ -173,31 +158,13 @@ class LogWallpaperService : WallpaperService() {
                     if (highestHapticLevel != ' ') {
                         triggerHapticAlert(highestHapticLevel)
                     }
-                    if (!isPaused) {
-                        targetScrollY = computeBottomScrollY()
-                        if (isVisible) {
-                            startAnimationIfNeeded()
-                        } else {
-                            currentScrollY = targetScrollY
-                        }
+                    targetScrollY = computeBottomScrollY()
+                    if (isVisible) {
+                        startAnimationIfNeeded()
+                    } else {
+                        currentScrollY = targetScrollY
                     }
                 }
-            }
-        }
-
-        // Auto-Resume Timer (10 seconds)
-        private val autoResumeRunnable = Runnable {
-            if (isPaused) {
-                isPaused = false
-                targetScrollY = computeBottomScrollY()
-                startAnimationIfNeeded()
-            }
-        }
-
-        private fun scheduleAutoResume() {
-            handler.removeCallbacks(autoResumeRunnable)
-            if (isPaused) {
-                handler.postDelayed(autoResumeRunnable, 10_000L)
             }
         }
 
@@ -287,7 +254,7 @@ class LogWallpaperService : WallpaperService() {
 
         override fun onCreate(surfaceHolder: SurfaceHolder) {
             super.onCreate(surfaceHolder)
-            setTouchEventsEnabled(true)
+            setTouchEventsEnabled(false)
 
             cachedVibrator = try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -317,35 +284,6 @@ class LogWallpaperService : WallpaperService() {
                 }
             }
 
-            gestureDetector = GestureDetector(this@LogWallpaperService, object : GestureDetector.SimpleOnGestureListener() {
-                override fun onDoubleTap(e: MotionEvent): Boolean {
-                    isPaused = !isPaused
-                    if (!isPaused) {
-                        handler.removeCallbacks(autoResumeRunnable)
-                        targetScrollY = computeBottomScrollY()
-                    } else {
-                        lastBannerUpdateMs = 0L
-                        targetScrollY = currentScrollY
-                        scheduleAutoResume()
-                    }
-                    startAnimationIfNeeded()
-                    return true
-                }
-
-                override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
-                    val maxScroll = computeBottomScrollY()
-                    targetScrollY = (targetScrollY + distanceY).coerceIn(0f, maxScroll)
-                    currentScrollY = targetScrollY
-                    if (!isPaused) {
-                        lastBannerUpdateMs = 0L
-                    }
-                    isPaused = true
-                    scheduleAutoResume()
-                    startAnimationIfNeeded()
-                    return true
-                }
-            })
-
             prefs = this@LogWallpaperService.getSharedPreferences("${this@LogWallpaperService.packageName}_preferences", Context.MODE_PRIVATE)
             prefs.registerOnSharedPreferenceChangeListener(this)
             loadPreferences()
@@ -367,11 +305,6 @@ class LogWallpaperService : WallpaperService() {
                 this@LogWallpaperService.registerReceiver(powerReceiver, filter)
             }
             updateBatteryStatus(stickyBattery)
-        }
-
-        override fun onTouchEvent(event: MotionEvent) {
-            super.onTouchEvent(event)
-            gestureDetector.onTouchEvent(event)
         }
 
         override fun onDestroy() {
@@ -415,14 +348,10 @@ class LogWallpaperService : WallpaperService() {
                 if (displayLines.isEmpty()) {
                     syncLogs()
                 }
-                if (isPaused) {
-                    scheduleAutoResume()
-                }
 
                 startAnimationIfNeeded()
             } else {
                 isAnimating = false
-                handler.removeCallbacks(autoResumeRunnable)
                 Choreographer.getInstance().removeFrameCallback(frameCallback)
                 updateFrameRate(0f)
                 logStreamer.stop()
@@ -482,17 +411,13 @@ class LogWallpaperService : WallpaperService() {
             }
         }
 
-        private fun applyTypeface(base: Typeface, bold: Typeface) {
+        private fun applyTypeface(base: Typeface) {
             textPaint.typeface = base
             rainPaint.typeface = base
-            bannerPaint.typeface = bold
         }
 
         private fun applyDefaultTypeface() {
-            applyTypeface(
-                Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL),
-                Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            )
+            applyTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL))
         }
 
         private fun clearStaleCustomFontUri(failedUri: String) {
@@ -545,10 +470,9 @@ class LogWallpaperService : WallpaperService() {
                                     }
                                 }
                                 val customTypeface = Typeface.createFromFile(tempFile)
-                                val boldTypeface = Typeface.create(customTypeface, Typeface.BOLD)
                                 handler.post {
                                     if (fontLoadGeneration.get() == generation && customFontUri == fontUriToLoad) {
-                                        applyTypeface(customTypeface, boldTypeface)
+                                        applyTypeface(customTypeface)
                                         recalculateLayout()
                                         startAnimationIfNeeded()
                                     }
@@ -647,7 +571,6 @@ class LogWallpaperService : WallpaperService() {
 
             charWidth = textPaint.measureText("A").coerceAtLeast(1f)
             lineHeight = textPaint.fontSpacing
-            bannerPaint.textSize = textPaint.textSize * 1.05f
 
             val margin = charWidth * 2
             val drawableWidth = screenWidth - margin
@@ -679,10 +602,8 @@ class LogWallpaperService : WallpaperService() {
             }
             trimDisplayLines()
 
-            if (!isPaused) {
-                targetScrollY = computeBottomScrollY()
-                currentScrollY = targetScrollY
-            }
+            targetScrollY = computeBottomScrollY()
+            currentScrollY = targetScrollY
         }
 
         private fun triggerHapticAlert(level: Char) {
@@ -799,7 +720,7 @@ class LogWallpaperService : WallpaperService() {
             lastUpdateTimeNanos = frameTimeNanos
 
             val lag = targetScrollY - currentScrollY
-            val isScrolling = !isPaused && lag > 0.1f
+            val isScrolling = lag > 0.1f
             if (isScrolling) {
                 val maxSpeed = 15f * lineHeight * scrollSpeedMultiplier
                 val minSpeed = 5f * lineHeight * scrollSpeedMultiplier
@@ -811,7 +732,7 @@ class LogWallpaperService : WallpaperService() {
                 if (currentScrollY > targetScrollY) {
                     currentScrollY = targetScrollY
                 }
-            } else if (!isPaused) {
+            } else {
                 currentScrollY = targetScrollY
             }
 
@@ -882,22 +803,6 @@ class LogWallpaperService : WallpaperService() {
 
                     if (lineHeight > 0f) {
                         drawLogs(canvas)
-                    }
-
-                    if (isPaused) {
-                        val nowMs = frameTimeNanos / 1_000_000L
-                        if (lastBannerUpdateMs == 0L || nowMs - lastBannerUpdateMs >= 1000L) {
-                            lastBannerUpdateMs = nowMs
-                            val errPerMin = logStreamer.analyticsTracker.getErrorsPerMinute()
-                            val warnPerMin = logStreamer.analyticsTracker.getWarningsPerMinute()
-                            cachedPausedBanner = if (errPerMin > 0 || warnPerMin > 0) {
-                                "[PAUSED - DOUBLE TAP TO RESUME]  E:${errPerMin}/m W:${warnPerMin}/m"
-                            } else {
-                                "[PAUSED - DOUBLE TAP TO RESUME]"
-                            }
-                        }
-                        canvas.drawRect(0f, 0f, screenWidth.toFloat(), lineHeight * 2.2f, bannerBgPaint)
-                        canvas.drawText(cachedPausedBanner, charWidth, lineHeight * 1.5f, bannerPaint)
                     }
 
                     drawCrtOverlay(canvas)
