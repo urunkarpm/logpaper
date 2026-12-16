@@ -9,11 +9,12 @@ class ErrorAnalyticsTrackerTest {
     fun testTrackErrorsAndWarnings() {
         val tracker = ErrorAnalyticsTracker()
         tracker.track('E')
-        tracker.track('E')
+        tracker.track('F')
+        tracker.track('A')
         tracker.track('W')
         tracker.track('I')
 
-        assertEquals(2, tracker.getErrorsPerMinute())
+        assertEquals(3, tracker.getErrorsPerMinute())
         assertEquals(1, tracker.getWarningsPerMinute())
     }
 
@@ -24,12 +25,19 @@ class ErrorAnalyticsTrackerTest {
 
         tracker.track('E')
         tracker.track('W')
-        assertEquals(1, tracker.getErrorsPerMinute())
+        currentTime += 30_000L
+        tracker.track('E')
+
+        assertEquals(2, tracker.getErrorsPerMinute())
         assertEquals(1, tracker.getWarningsPerMinute())
 
-        // Advance 61 seconds
-        currentTime += 61_000L
-        assertEquals(0, tracker.getErrorsPerMinute())
+        // Advance past first events (61s from start, 31s from second 'E')
+        currentTime += 31_000L
+        assertEquals(1, tracker.getErrorsPerMinute())
         assertEquals(0, tracker.getWarningsPerMinute())
+
+        // Advance past second 'E'
+        currentTime += 30_000L
+        assertEquals(0, tracker.getErrorsPerMinute())
     }
 }

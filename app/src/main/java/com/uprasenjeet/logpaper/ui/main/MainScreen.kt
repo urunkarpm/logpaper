@@ -2,6 +2,7 @@ package com.uprasenjeet.logpaper.ui.main
 
 import android.Manifest
 import android.app.WallpaperManager
+import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -27,47 +28,44 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily as ComposeFontFamily
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.uprasenjeet.logpaper.R
+import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.uprasenjeet.logpaper.LogFilterSpec
 import com.uprasenjeet.logpaper.LogWallpaperService
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-val GoogleSans = ComposeFontFamily(
-    Font(R.font.googlesans_regular)
-)
-
-val ActualMonospace = ComposeFontFamily.Monospace
-
-object FontFamily {
-    val Monospace = ActualMonospace
-    val SansSerif = GoogleSans
-    val Default = ComposeFontFamily.Default
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val coroutineScope = rememberCoroutineScope()
     val prefs = remember {
         context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
     }
@@ -80,8 +78,8 @@ fun MainScreen(modifier: Modifier = Modifier) {
     var highlightKeyword by remember { mutableStateOf(prefs.getString("key_highlight_keyword", "") ?: "") }
     var isBatterySaverEnabled by remember { mutableStateOf(prefs.getBoolean("key_battery_saver_enabled", true)) }
     
-    var textSize by remember { mutableStateOf(prefs.getFloat("key_text_size", 12f)) }
-    var scrollSpeed by remember { mutableStateOf(prefs.getFloat("key_scroll_speed", 1.0f)) }
+    var textSize by remember { mutableFloatStateOf(prefs.getFloat("key_text_size", 12f)) }
+    var scrollSpeed by remember { mutableFloatStateOf(prefs.getFloat("key_scroll_speed", 1.0f)) }
     var isMatrixRainEnabled by remember { mutableStateOf(prefs.getBoolean("key_matrix_rain", true)) }
     var showTimestamp by remember { mutableStateOf(prefs.getBoolean("key_show_timestamp", true)) }
     var isCrtEnabled by remember { mutableStateOf(prefs.getBoolean("key_crt_scanlines", false)) }
@@ -103,22 +101,41 @@ fun MainScreen(modifier: Modifier = Modifier) {
         isPermissionGranted = context.checkSelfPermission(Manifest.permission.READ_LOGS) == PackageManager.PERMISSION_GRANTED
     }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            updateSystemStates()
-            delay(1500)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                updateSystemStates()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        updateSystemStates()
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    DisposableEffect(prefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "key_custom_font_uri") {
+                customFontUri = prefs.getString("key_custom_font_uri", "") ?: ""
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose {
+            prefs.unregisterOnSharedPreferenceChangeListener(listener)
         }
     }
 
     // Save preferences when they change
     fun savePref(key: String, value: Any) {
-        val editor = prefs.edit()
-        when (value) {
-            is String -> editor.putString(key, value)
-            is Float -> editor.putFloat(key, value)
-            is Boolean -> editor.putBoolean(key, value)
+        prefs.edit {
+            when (value) {
+                is String -> putString(key, value)
+                is Float -> putFloat(key, value)
+                is Boolean -> putBoolean(key, value)
+            }
         }
-        editor.apply()
     }
 
     val fontPickerLauncher = rememberLauncherForActivityResult(
@@ -215,7 +232,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = "LIVE WALLPAPER CONTROL",
-                                fontFamily = ActualMonospace,
+                                fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
                                 color = accentColor,
                                 fontSize = 12.sp,
@@ -389,7 +406,6 @@ fun MainScreen(modifier: Modifier = Modifier) {
                             filterLevelKey = filterLevel,
                             filterTagsKey = filterTags,
                             highlightKeywordKey = highlightKeyword,
-                            cardBg = cardBg,
                             accentColor = accentColor
                         )
                     } else {
@@ -423,10 +439,8 @@ fun MainScreen(modifier: Modifier = Modifier) {
                                     )
                                     Slider(
                                         value = textSize,
-                                        onValueChange = {
-                                            textSize = it
-                                            savePref("key_text_size", it)
-                                        },
+                                        onValueChange = { textSize = it },
+                                        onValueChangeFinished = { savePref("key_text_size", textSize) },
                                         valueRange = 8f..20f,
                                         colors = SliderDefaults.colors(
                                             thumbColor = accentColor,
@@ -446,10 +460,8 @@ fun MainScreen(modifier: Modifier = Modifier) {
                                     )
                                     Slider(
                                         value = scrollSpeed,
-                                        onValueChange = {
-                                            scrollSpeed = it
-                                            savePref("key_scroll_speed", it)
-                                        },
+                                        onValueChange = { scrollSpeed = it },
+                                        onValueChangeFinished = { savePref("key_scroll_speed", scrollSpeed) },
                                         valueRange = 0.5f..3.0f,
                                         colors = SliderDefaults.colors(
                                             thumbColor = accentColor,
@@ -461,177 +473,72 @@ fun MainScreen(modifier: Modifier = Modifier) {
 
                                 HorizontalDivider(color = accentColor.copy(alpha = 0.2f))
 
-                                // Matrix rain toggle
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Matrix digital rain",
-                                            fontFamily = FontFamily.Monospace,
-                                            color = if (isMatrix) textColor else textColor.copy(alpha = 0.4f),
-                                            fontSize = 13.sp
-                                        )
-                                        Text(
-                                            text = if (isMatrix) "Add falling characters behind the log stream" else "Available when Matrix Digital is selected",
-                                            fontFamily = FontFamily.Monospace,
-                                            color = Color.Gray,
-                                            fontSize = 10.sp
-                                        )
+                                SettingSwitchRow(
+                                    title = "Matrix digital rain",
+                                    subtitle = if (isMatrix) "Add falling characters behind the log stream" else "Available when Matrix Digital is selected",
+                                    checked = isMatrixRainEnabled,
+                                    enabled = isMatrix,
+                                    textColor = if (isMatrix) textColor else textColor.copy(alpha = 0.4f),
+                                    accentColor = accentColor,
+                                    onCheckedChange = {
+                                        isMatrixRainEnabled = it
+                                        savePref("key_matrix_rain", it)
                                     }
-                                    Switch(
-                                        checked = isMatrixRainEnabled,
-                                        onCheckedChange = {
-                                            isMatrixRainEnabled = it
-                                            savePref("key_matrix_rain", it)
-                                        },
-                                        enabled = isMatrix,
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = accentColor,
-                                            checkedTrackColor = accentColor.copy(alpha = 0.5f)
-                                        )
-                                    )
-                                }
+                                )
 
-                                // Show Timestamp toggle
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Show timestamps",
-                                            fontFamily = FontFamily.Monospace,
-                                            color = textColor,
-                                            fontSize = 13.sp
-                                        )
-                                        Text(
-                                            text = "Include [HH:MM:SS] in logs",
-                                            fontFamily = FontFamily.Monospace,
-                                            color = Color.Gray,
-                                            fontSize = 10.sp
-                                        )
+                                SettingSwitchRow(
+                                    title = "Show timestamps",
+                                    subtitle = "Include [HH:MM:SS] in logs",
+                                    checked = showTimestamp,
+                                    textColor = textColor,
+                                    accentColor = accentColor,
+                                    onCheckedChange = {
+                                        showTimestamp = it
+                                        savePref("key_show_timestamp", it)
                                     }
-                                    Switch(
-                                        checked = showTimestamp,
-                                        onCheckedChange = {
-                                            showTimestamp = it
-                                            savePref("key_show_timestamp", it)
-                                        },
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = accentColor,
-                                            checkedTrackColor = accentColor.copy(alpha = 0.5f)
-                                        )
-                                    )
-                                }
+                                )
 
                                 HorizontalDivider(color = accentColor.copy(alpha = 0.2f))
 
-                                // Battery Saver Optimization Toggle
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Battery optimization",
-                                            fontFamily = FontFamily.Monospace,
-                                            color = textColor,
-                                            fontSize = 13.sp
-                                        )
-                                        Text(
-                                            text = "Drops FPS to 30 and disables digital rain when battery <20% or system saver active",
-                                            fontFamily = FontFamily.Monospace,
-                                            color = Color.Gray,
-                                            fontSize = 10.sp
-                                        )
+                                SettingSwitchRow(
+                                    title = "Battery optimization",
+                                    subtitle = "Drops FPS to 30 and disables digital rain when battery <20% or system saver active",
+                                    checked = isBatterySaverEnabled,
+                                    textColor = textColor,
+                                    accentColor = accentColor,
+                                    onCheckedChange = {
+                                        isBatterySaverEnabled = it
+                                        savePref("key_battery_saver_enabled", it)
                                     }
-                                    Switch(
-                                        checked = isBatterySaverEnabled,
-                                        onCheckedChange = {
-                                            isBatterySaverEnabled = it
-                                            savePref("key_battery_saver_enabled", it)
-                                        },
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = accentColor,
-                                            checkedTrackColor = accentColor.copy(alpha = 0.5f)
-                                        )
-                                    )
-                                }
+                                )
 
                                 HorizontalDivider(color = accentColor.copy(alpha = 0.2f))
 
-                                // CRT scanlines toggle
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "CRT scanlines",
-                                            fontFamily = FontFamily.Monospace,
-                                            color = textColor,
-                                            fontSize = 13.sp
-                                        )
-                                        Text(
-                                            text = "Simulates retro cathode ray tube monitor scanlines",
-                                            fontFamily = FontFamily.Monospace,
-                                            color = Color.Gray,
-                                            fontSize = 10.sp
-                                        )
+                                SettingSwitchRow(
+                                    title = "CRT scanlines",
+                                    subtitle = "Simulates retro cathode ray tube monitor scanlines",
+                                    checked = isCrtEnabled,
+                                    textColor = textColor,
+                                    accentColor = accentColor,
+                                    onCheckedChange = {
+                                        isCrtEnabled = it
+                                        savePref("key_crt_scanlines", it)
                                     }
-                                    Switch(
-                                        checked = isCrtEnabled,
-                                        onCheckedChange = {
-                                            isCrtEnabled = it
-                                            savePref("key_crt_scanlines", it)
-                                        },
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = accentColor,
-                                            checkedTrackColor = accentColor.copy(alpha = 0.5f)
-                                        )
-                                    )
-                                }
+                                )
 
                                 HorizontalDivider(color = accentColor.copy(alpha = 0.2f))
 
-                                // Haptic crash vibration toggle
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Haptic crash vibration",
-                                            fontFamily = FontFamily.Monospace,
-                                            color = textColor,
-                                            fontSize = 13.sp
-                                        )
-                                        Text(
-                                            text = "Triggers subtle vibration pulse when Warning, Error, or Fatal log occurs",
-                                            fontFamily = FontFamily.Monospace,
-                                            color = Color.Gray,
-                                            fontSize = 10.sp
-                                        )
+                                SettingSwitchRow(
+                                    title = "Haptic crash vibration",
+                                    subtitle = "Triggers subtle vibration pulse when Warning, Error, or Fatal log occurs",
+                                    checked = isHapticsEnabled,
+                                    textColor = textColor,
+                                    accentColor = accentColor,
+                                    onCheckedChange = {
+                                        isHapticsEnabled = it
+                                        savePref("key_haptics_enabled", it)
                                     }
-                                    Switch(
-                                        checked = isHapticsEnabled,
-                                        onCheckedChange = {
-                                            isHapticsEnabled = it
-                                            savePref("key_haptics_enabled", it)
-                                        },
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = accentColor,
-                                            checkedTrackColor = accentColor.copy(alpha = 0.5f)
-                                        )
-                                    )
-                                }
+                                )
 
                                 HorizontalDivider(color = accentColor.copy(alpha = 0.2f))
 
@@ -652,7 +559,14 @@ fun MainScreen(modifier: Modifier = Modifier) {
 
                                     Button(
                                         onClick = {
-                                            fontPickerLauncher.launch(arrayOf("font/*", "application/octet-stream", "*/*"))
+                                            fontPickerLauncher.launch(
+                                                arrayOf(
+                                                    "font/*",
+                                                    "application/x-font-ttf",
+                                                    "application/x-font-otf",
+                                                    "application/octet-stream"
+                                                )
+                                            )
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = buttonBg),
                                         modifier = Modifier
@@ -905,7 +819,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
                                     ) {
                                         Text(
                                             text = adbCommand,
-                                            fontFamily = ActualMonospace,
+                                            fontFamily = FontFamily.Monospace,
                                             color = Color.LightGray,
                                             fontSize = 10.sp
                                         )
@@ -913,8 +827,12 @@ fun MainScreen(modifier: Modifier = Modifier) {
 
                                     Button(
                                         onClick = {
-                                            clipboardManager.setText(AnnotatedString(adbCommand))
-                                            Toast.makeText(context, "Command copied to clipboard!", Toast.LENGTH_SHORT).show()
+                                            coroutineScope.launch {
+                                                clipboard.setClipEntry(
+                                                    ClipEntry(ClipData.newPlainText("adb_command", adbCommand))
+                                                )
+                                                Toast.makeText(context, "Command copied to clipboard!", Toast.LENGTH_SHORT).show()
+                                            }
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
                                         modifier = Modifier
@@ -944,7 +862,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
             }
 
             // Floating Navigation Bar (Liquid Glass Aesthetic)
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .padding(bottom = 24.dp)
                     .align(Alignment.BottomCenter)
@@ -956,9 +874,9 @@ fun MainScreen(modifier: Modifier = Modifier) {
                     .background(Color.Black.copy(alpha = 0.7f)) // Glass base
                     .border(1.dp, Color.White.copy(alpha = 0.15f), CircleShape) // Glass highlight
             ) {
-                // Sliding indicator with spring physics
-                val targetOffset = if (currentTab == "home") 4.dp else 140.dp
-                val animatedOffset by animateDpAsState(
+                val indicatorWidth = ((maxWidth - 8.dp) / 2f).coerceAtLeast(0.dp)
+                val targetOffset = if (currentTab == "home") 4.dp else 4.dp + indicatorWidth
+                val animatedOffsetState = animateDpAsState(
                     targetValue = targetOffset,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioLowBouncy,
@@ -971,8 +889,8 @@ fun MainScreen(modifier: Modifier = Modifier) {
 
                 Box(
                     modifier = Modifier
-                        .offset(x = animatedOffset, y = 4.dp)
-                        .width(136.dp)
+                        .offset { IntOffset(animatedOffsetState.value.roundToPx(), 4.dp.roundToPx()) }
+                        .width(indicatorWidth)
                         .height(48.dp)
                         .clip(CircleShape)
                         .background(navIndicatorColor.copy(alpha = 0.2f))
@@ -1064,6 +982,47 @@ fun MatrixColorDot(
 }
 
 @Composable
+fun SettingSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    textColor: Color,
+    accentColor: Color,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontFamily = FontFamily.Monospace,
+                color = textColor,
+                fontSize = 13.sp
+            )
+            Text(
+                text = subtitle,
+                fontFamily = FontFamily.Monospace,
+                color = Color.Gray,
+                fontSize = 10.sp
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = accentColor,
+                checkedTrackColor = accentColor.copy(alpha = 0.5f)
+            )
+        )
+    }
+}
+
+@Composable
 fun PreviewTerminal(
     themeType: String,
     matrixColorKey: String,
@@ -1073,12 +1032,12 @@ fun PreviewTerminal(
     filterLevelKey: String,
     filterTagsKey: String,
     highlightKeywordKey: String,
-    cardBg: Color,
     accentColor: Color
 ) {
     val isMatrix = themeType == "matrix"
     val terminalBg = Color.Black
 
+    val lifecycleOwner = LocalLifecycleOwner.current
     val previewLogs = remember { mutableStateListOf<AnnotatedLog>() }
     val mockLogs = remember {
         listOf(
@@ -1099,57 +1058,42 @@ fun PreviewTerminal(
         )
     }
 
-    LaunchedEffect(themeType) {
+    val timeFormatter = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
+    val reusableDate = remember { Date() }
+
+    LaunchedEffect(themeType, lifecycleOwner) {
         previewLogs.clear()
-        for (i in 0..4) {
-            previewLogs.add(mockLogs[i])
-        }
         var nextIdx = 5
-        while (true) {
-            delay(1500)
-            if (previewLogs.size > 28) {
-                previewLogs.removeAt(0)
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (previewLogs.isEmpty()) {
+                reusableDate.time = System.currentTimeMillis()
+                val initialTime = timeFormatter.format(reusableDate)
+                for (i in 0..4) {
+                    previewLogs.add(mockLogs[i].copy(timestamp = initialTime))
+                }
             }
-            previewLogs.add(mockLogs[nextIdx % mockLogs.size])
-            nextIdx++
+            while (true) {
+                delay(1500)
+                if (previewLogs.size > 28) {
+                    previewLogs.removeAt(0)
+                }
+                reusableDate.time = System.currentTimeMillis()
+                val nowStr = timeFormatter.format(reusableDate)
+                previewLogs.add(mockLogs[nextIdx % mockLogs.size].copy(timestamp = nowStr))
+                nextIdx++
+            }
         }
     }
 
-    fun getSeverityIndex(lvl: Char): Int {
-        return when (lvl) {
-            'V' -> 0
-            'D' -> 1
-            'I' -> 2
-            'W' -> 3
-            'E' -> 4
-            else -> 0
-        }
+    val filterSpec = remember(filterLevelKey, filterTagsKey) {
+        LogFilterSpec.parse(filterLevelKey, filterTagsKey)
     }
 
-    // Filter logs for preview
-    val filteredPreviewLogs = previewLogs.filter { log ->
-        // 1. Level filter
-        val minLvlChar = if (filterLevelKey.isNotEmpty()) filterLevelKey[0] else 'V'
-        val passesLvl = getSeverityIndex(log.level) >= getSeverityIndex(minLvlChar)
-        
-        // 2. Tag filter
-        var passesTag = true
-        if (filterTagsKey.isNotEmpty()) {
-            val tagList = filterTagsKey.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-            if (tagList.isNotEmpty()) {
-                val exclusions = tagList.filter { it.startsWith("-") }.map { it.substring(1) }
-                val inclusions = tagList.filter { !it.startsWith("-") }
-                
-                if (exclusions.any { it.equals(log.tag, ignoreCase = true) }) {
-                    passesTag = false
-                }
-                if (inclusions.isNotEmpty() && !inclusions.any { it.equals(log.tag, ignoreCase = true) }) {
-                    passesTag = false
-                }
-            }
+    // Filter logs for preview only when inputs change
+    val filteredPreviewLogs by remember(filterSpec) {
+        derivedStateOf {
+            previewLogs.filter { log -> filterSpec.matches(log.level, log.tag) }
         }
-        
-        passesLvl && passesTag
     }
 
     // Determine Matrix theme color bindings
@@ -1183,16 +1127,16 @@ fun PreviewTerminal(
             verticalArrangement = Arrangement.Top
         ) {
             val reversedLogs = filteredPreviewLogs.asReversed()
+            val totalSize = reversedLogs.size.coerceAtLeast(1).toFloat()
             reversedLogs.forEachIndexed { index, log ->
-                val timeStr = if (showTimestamp) {
-                    val sdf = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-                    "[${sdf.format(Date())}] "
+                val timeStr = if (showTimestamp && log.timestamp.isNotEmpty()) {
+                    "[${log.timestamp}] "
                 } else ""
-                
-                val alpha = (1.0f - (index.toFloat() / reversedLogs.size.coerceAtLeast(1).toFloat()) * 0.85f).coerceIn(0.15f, 1.0f)
+
+                val alpha = (1.0f - (index.toFloat() / totalSize) * 0.85f).coerceIn(0.15f, 1.0f)
                 val fullText = "$timeStr${log.level}/${log.tag}: ${log.message}"
                 val isHighlighted = highlightKeywordKey.isNotEmpty() && fullText.contains(highlightKeywordKey, ignoreCase = true)
-                
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1203,32 +1147,34 @@ fun PreviewTerminal(
                         Text(
                             text = fullText,
                             color = if (isHighlighted) matrixHighlightColor else matrixTextColor,
-                            fontFamily = ActualMonospace,
+                            fontFamily = FontFamily.Monospace,
                             fontSize = (textSizeSp - 1).coerceAtLeast(8f).sp,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
                     } else {
-                        val tagColor = getLogLevelColor(log.level)
-                        val msgColor = if (isHighlighted) {
-                            Color.White
-                        } else if (log.level == 'E' || log.level == 'F' || log.level == 'W') {
-                            tagColor
-                        } else {
-                            Color(0xFFDDDDDD)
-                        }
-                        val annotatedText = buildAnnotatedString {
-                            withStyle(SpanStyle(color = tagColor, fontWeight = FontWeight.Bold)) {
-                                append("$timeStr${log.level}/${log.tag}: ")
+                        val annotatedText = remember(log, timeStr, isHighlighted) {
+                            val tagColor = getLogLevelColor(log.level)
+                            val msgColor = if (isHighlighted) {
+                                Color.White
+                            } else if (log.level == 'E' || log.level == 'F' || log.level == 'W') {
+                                tagColor
+                            } else {
+                                Color(0xFFDDDDDD)
                             }
-                            withStyle(SpanStyle(color = msgColor)) {
-                                append(log.message)
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(color = tagColor, fontWeight = FontWeight.Bold)) {
+                                    append("$timeStr${log.level}/${log.tag}: ")
+                                }
+                                withStyle(SpanStyle(color = msgColor)) {
+                                    append(log.message)
+                                }
                             }
                         }
                         Text(
                             text = annotatedText,
-                            fontFamily = ActualMonospace,
+                            fontFamily = FontFamily.Monospace,
                             fontSize = (textSizeSp - 1).coerceAtLeast(8f).sp,
                             maxLines = 1,
                             softWrap = false,
@@ -1244,7 +1190,7 @@ fun PreviewTerminal(
 @Composable
 fun PreviewMatrixRainOverlay(color: Color) {
     val infiniteTransition = rememberInfiniteTransition(label = "rain")
-    val translationY by infiniteTransition.animateFloat(
+    val translationYState = infiniteTransition.animateFloat(
         initialValue = -50f,
         targetValue = 200f,
         animationSpec = infiniteRepeatable(
@@ -1253,6 +1199,8 @@ fun PreviewMatrixRainOverlay(color: Color) {
         ),
         label = "rain_fall"
     )
+    val density = LocalDensity.current
+    val maxWrapPx = remember(density) { with(density) { 180.dp.toPx() } }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -1260,18 +1208,20 @@ fun PreviewMatrixRainOverlay(color: Color) {
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             repeat(6) { index ->
-                val offset = (index * 40).toFloat()
+                val offsetPx = remember(density, index) { with(density) { (index * 40).dp.toPx() } }
                 Column(
-                    modifier = Modifier
-                        .offset(y = ((translationY + offset) % 180f).dp)
-                        .alpha(0.08f),
+                    modifier = Modifier.graphicsLayer {
+                        val rawPx = translationYState.value * density.density + offsetPx
+                        this.translationY = ((rawPx % maxWrapPx) + maxWrapPx) % maxWrapPx
+                        this.alpha = 0.08f
+                    },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text("日", color = color, fontFamily = ActualMonospace, fontSize = 10.sp)
-                    Text("ハ", color = color, fontFamily = ActualMonospace, fontSize = 10.sp)
-                    Text("ミ", color = color, fontFamily = ActualMonospace, fontSize = 10.sp)
-                    Text("ヲ", color = color, fontFamily = ActualMonospace, fontSize = 10.sp)
-                    Text("ツ", color = color, fontFamily = ActualMonospace, fontSize = 10.sp)
+                    Text("日", color = color, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                    Text("ハ", color = color, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                    Text("ミ", color = color, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                    Text("ヲ", color = color, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                    Text("ツ", color = color, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
                 }
             }
         }
@@ -1308,7 +1258,7 @@ fun ThemeSelectionCard(
             ) {
                 Text(
                     text = title,
-                    fontFamily = ActualMonospace,
+                    fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     color = if (isSelected) themeColor else Color.Gray,
                     fontSize = 13.sp
@@ -1323,7 +1273,7 @@ fun ThemeSelectionCard(
             }
             Text(
                 text = subtitle,
-                fontFamily = ActualMonospace,
+                fontFamily = FontFamily.Monospace,
                 color = Color.Gray,
                 fontSize = 9.sp,
                 lineHeight = 12.sp
@@ -1335,7 +1285,8 @@ fun ThemeSelectionCard(
 data class AnnotatedLog(
     val level: Char,
     val tag: String,
-    val message: String
+    val message: String,
+    val timestamp: String = ""
 )
 
 private fun getLogLevelColor(level: Char): Color {
@@ -1353,7 +1304,7 @@ private fun getLogLevelColor(level: Char): Color {
 @Composable
 fun BlinkingCursor(color: Color) {
     val infiniteTransition = rememberInfiniteTransition(label = "cursor")
-    val alpha by infiniteTransition.animateFloat(
+    val alphaState = infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -1364,28 +1315,18 @@ fun BlinkingCursor(color: Color) {
     )
     Text(
         text = "_",
-        fontFamily = ActualMonospace,
+        fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.Bold,
         color = color,
         fontSize = 20.sp,
-        modifier = Modifier.alpha(alpha)
+        modifier = Modifier.graphicsLayer { alpha = alphaState.value }
     )
 }
 
 @Composable
 fun PulsingIndicator(isActive: Boolean, activeColor: Color) {
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val scale by infiniteTransition.animateFloat(
-        initialValue = 0.8f,
-        targetValue = 1.3f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_scale"
-    )
     val color = if (isActive) activeColor else Color.Red
-    
+
     Box(
         modifier = Modifier
             .size(10.dp)
@@ -1393,11 +1334,30 @@ fun PulsingIndicator(isActive: Boolean, activeColor: Color) {
             .border(1.dp, color, RoundedCornerShape(50))
             .padding(2.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .alpha(if (isActive) scale else 0.8f)
-                .background(color, RoundedCornerShape(50))
-        )
+        if (isActive) {
+            val infiniteTransition = rememberInfiniteTransition(label = "pulse")
+            val pulseAlphaState = infiniteTransition.animateFloat(
+                initialValue = 0.4f,
+                targetValue = 1.0f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(1000, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "pulse_alpha"
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = pulseAlphaState.value }
+                    .background(color, RoundedCornerShape(50))
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(0.8f)
+                    .background(color, RoundedCornerShape(50))
+            )
+        }
     }
 }

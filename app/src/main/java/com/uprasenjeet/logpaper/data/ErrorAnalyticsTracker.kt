@@ -1,37 +1,52 @@
 package com.uprasenjeet.logpaper.data
 
-import java.util.concurrent.ConcurrentLinkedQueue
-
+/**
+ * Thread-safe rolling 60-second tracker for warning and error/fatal log rates.
+ */
 class ErrorAnalyticsTracker(private val timeProvider: () -> Long = System::currentTimeMillis) {
-    private val timestampsE = ConcurrentLinkedQueue<Long>()
-    private val timestampsW = ConcurrentLinkedQueue<Long>()
+    private val lock = Any()
+    private val timestampsE = ArrayDeque<Long>()
+    private val timestampsW = ArrayDeque<Long>()
 
     fun track(level: Char) {
+        val isError = level == 'E' || level == 'F' || level == 'A'
+        val isWarn = level == 'W'
+        if (!isError && !isWarn) return
+
         val now = timeProvider()
-        when (level) {
-            'E', 'F' -> timestampsE.add(now)
-            'W' -> timestampsW.add(now)
+        synchronized(lock) {
+            if (isError) {
+                timestampsE.addLast(now)
+            } else {
+                timestampsW.addLast(now)
+            }
+            cleanOldLocked(now)
         }
-        cleanOld(now)
     }
 
-    private fun cleanOld(now: Long) {
+    private fun cleanOldLocked(now: Long) {
         val threshold = now - 60_000L
-        while ((timestampsE.peek() ?: Long.MAX_VALUE) < threshold) {
-            timestampsE.poll()
+        while (timestampsE.isNotEmpty() && timestampsE.first() < threshold) {
+            timestampsE.removeFirst()
         }
-        while ((timestampsW.peek() ?: Long.MAX_VALUE) < threshold) {
-            timestampsW.poll()
+        while (timestampsW.isNotEmpty() && timestampsW.first() < threshold) {
+            timestampsW.removeFirst()
         }
     }
 
     fun getErrorsPerMinute(): Int {
-        cleanOld(timeProvider())
-        return timestampsE.size
+        val now = timeProvider()
+        synchronized(lock) {
+            cleanOldLocked(now)
+            return timestampsE.size
+        }
     }
 
     fun getWarningsPerMinute(): Int {
-        cleanOld(timeProvider())
-        return timestampsW.size
+        val now = timeProvider()
+        synchronized(lock) {
+            cleanOldLocked(now)
+            return timestampsW.size
+        }
     }
 }
